@@ -9,10 +9,12 @@ OUT = REPO / 'tests' / 'output'; OUT.mkdir(parents=True, exist_ok=True)
 mode = sys.argv[1] if len(sys.argv) > 1 else 'offline'
 
 class Q(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.mjs': 'text/javascript'}
     def log_message(self, *a): pass
 srv = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Q, directory=str(ROOT)))
 port = srv.server_address[1]; threading.Thread(target=srv.serve_forever, daemon=True).start()
 
+THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@' + json.load(open(NM / 'three' / 'package.json'))['version'] + '/'
 FONT_CSS = "".join(f"@font-face{{font-family:'{f}';font-weight:{w};src:url(https://fonts.gstatic.com/l/{k}-{w}.woff2) format('woff2')}}" for f, k, ws in [('Inter', 'inter', [400, 500, 600, 700]), ('Chakra Petch', 'chakra-petch', [500, 600, 700]), ('JetBrains Mono', 'jetbrains-mono', [400, 600])] for w in ws)
 def route(r):
     u = r.request.url
@@ -25,6 +27,9 @@ def route(r):
         f = NM / 'pyodide' / u.split('/full/', 1)[1].split('?')[0]
         ct = 'application/wasm' if f.suffix == '.wasm' else 'application/javascript' if f.suffix in ('.js', '.mjs') else 'application/octet-stream'
         return r.fulfill(status=200, body=f.read_bytes(), content_type=ct) if f.exists() else r.fulfill(status=404, body='')
+    if u.startswith(THREE_CDN):
+        f = NM / 'three' / u[len(THREE_CDN):].split('?')[0]
+        return r.fulfill(status=200, body=f.read_bytes(), content_type='application/javascript') if f.exists() else r.fulfill(status=404, body='')
     return r.continue_()
 
 MOCK = r"""
@@ -43,10 +48,11 @@ MOCK = r"""
 
 errors = []
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or None, args=['--no-sandbox'])
+    b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or None, args=['--no-sandbox', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     if mode == 'ai': ctx.add_init_script(MOCK)
     pg = ctx.new_page(); pg.route('**/*', route)
+    requests = []; pg.on('request', lambda r: requests.append(r.url))
     pg.on('pageerror', lambda e: errors.append('PAGEERROR ' + str(e)))
     pg.on('console', lambda m: errors.append('CONSOLE ' + m.text) if m.type == 'error' else None)
     pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_timeout(800)
@@ -91,13 +97,61 @@ with sync_playwright() as p:
     pg.fill('#src', 'x = [1, 2\nprint(x)'); pg.click('#run'); pg.wait_for_timeout(1500); print('syntax:', pg.inner_text('#out')[:160])
     pg.fill('#src', 'while True:\n    pass'); pg.click('#run'); pg.wait_for_timeout(15000); print('loop:', pg.inner_text('#out')[:160])
     shot('12-codelab-run')
+    # ---- Univers 3D : atrium (Tour Atlas) et laboratoires ----
+    base = f'http://127.0.0.1:{port}/index.html'
+    pg.goto(base + '#qg'); pg.wait_for_function('window.__aaa && window.__aaa.W3.api', timeout=60000); pg.wait_for_timeout(800)
+    info = pg.evaluate("(() => { const a = window.__aaa.W3.api; return { portals: a.atrium.portals.length, quality: a.stage.quality, live: document.body.classList.contains('w3d-live'), card: !!document.querySelector('#pcard h2') }; })()")
+    print('3d atrium', info); assert info['portals'] == 9 and info['live'] and info['card'], info
+    shot('16-atrium')
+    n0 = pg.evaluate('window.__aaa.W3.focus'); title0 = pg.inner_text('#pcard h2')
+    pg.click('#pcard [data-nav="1"]'); pg.wait_for_timeout(600)
+    assert pg.evaluate('window.__aaa.W3.focus') == n0 + 1 and pg.inner_text('#pcard h2') != title0, 'le bouton suivant doit sélectionner le monde suivant'
+    xp0 = pg.evaluate('window.__aaa.state().xp')
+    # Station « registre binaire » : 4 cibles, sans indice ni erreur
+    pg.goto(base + '#labo-1-m-binaire'); pg.wait_for_selector('.lab-station [data-b]', timeout=60000)
+    assert pg.evaluate("!!document.querySelector('.lab.is3d')"), 'le labo devrait être en 3D'
+    W = [128, 64, 32, 16, 8, 4, 2, 1]
+    for n in [13, 90, 67, 255]:
+        for i, w in enumerate(W):
+            if n & w: pg.click(f'[data-b="{i}"]')
+        pg.click('[data-ok]')
+        if n != 255: pg.click('[data-nx]')
+    pg.wait_for_selector('.lab-res', timeout=10000); shot('17-lab-binaire')
+    # Station « chemin d'un programme » : réponses dans le panneau, animations 3D réelles entre les étapes
+    pg.goto(base + '#labo-1-m-chemin'); pg.wait_for_selector('.lab-station [data-c="ssd"]', timeout=30000)
+    for ans in ['ssd', 'ram', 'cpu', 'ecran', 'ram', 'r16']:
+        pg.click(f'[data-c="{ans}"]')
+        if ans != 'r16': pg.wait_for_selector('[data-nx]', timeout=20000); pg.click('[data-nx]')
+    pg.wait_for_selector('.lab-res', timeout=20000); shot('18-lab-chemin')
+    st = pg.evaluate('window.__aaa.state()')
+    print('labs', st['labs'], 'xp gained', st['xp'] - xp0, 'badges', list(st['badges']))
+    assert st['labs']['m-binaire']['ok'] and st['labs']['m-chemin']['ok'], st['labs']
+    assert st['skills']['cs-ordi']['transfer'] is True, 'la station doit allumer la preuve « Réutilisée » de cs-ordi'
+    # Labo neuronal en aperçu (Monde 6 verrouillé) : on peut tout faire, rien n'est enregistré
+    pg.goto(base + '#labo-6-n-deep'); pg.wait_for_selector('.lab-station [data-h="8"]', timeout=60000)
+    assert pg.evaluate("!!document.querySelector('.lab-prev')"), 'bandeau d’aperçu attendu'
+    pg.click('[data-h="8"]'); pg.click('[data-a="relu"]'); pg.click('[data-run]')
+    pg.wait_for_selector('.q2 [data-c="line"]', timeout=90000); shot('19-lab-neurones'); pg.click('.q2 [data-c="line"]')
+    pg.wait_for_selector('.lab-res', timeout=10000)
+    assert 'n-deep' not in pg.evaluate('window.__aaa.state().labs'), 'un aperçu ne doit rien enregistrer'
+    pg.goto(base + '#profil'); pg.wait_for_timeout(500)
+    assert pg.evaluate("document.body.classList.contains('w3d-dim')"), 'la 3D doit passer en toile de fond hors du QG'
     if mode == 'ai':
         pg.goto(f'http://127.0.0.1:{port}/index.html#mission-py-listes'); pg.wait_for_timeout(2500); shot('13-generated-learn')
         pg.goto(f'http://127.0.0.1:{port}/index.html#prof-architecte'); pg.wait_for_timeout(600)
         pg.click('[data-s]'); pg.wait_for_timeout(800); shot('14-prof-chat')
         print('cloud writes', pg.evaluate('window.__writes'), 'gen cached', pg.evaluate("!!localStorage.getItem('aaa-l-py-listes')"))
     # Desktop QG
-    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.goto(f'http://127.0.0.1:{port}/index.html#qg'); pg.wait_for_timeout(700); shot('15-desktop-qg')
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.goto(f'http://127.0.0.1:{port}/index.html#qg'); pg.wait_for_timeout(1500); shot('15-desktop-qg')
+    pg.goto(base + '#labo-1-m-reseau'); pg.wait_for_selector('.lab-station [data-c]', timeout=30000); pg.wait_for_timeout(1500); shot('20-desktop-lab')
+    # ---- Repli 2D : même application, sans Three.js ----
+    pg.evaluate("localStorage.setItem('aaa-gfx', JSON.stringify({ mode: '2d' }))")
+    pg.goto(base + '#qg'); requests.clear(); pg.reload(); pg.wait_for_selector('.qg .wcard', timeout=20000)
+    assert pg.evaluate("!document.body.classList.contains('w3d') && !window.__aaa.W3.api && !document.querySelector('.atr')"), '2D attendue'
+    pg.goto(base + '#labo-1-m-portes'); pg.wait_for_selector('.lab-station [data-s="0"]', timeout=20000)
+    assert pg.evaluate("!document.querySelector('.lab.is3d')"), 'labo en 2D attendu'
+    pg.select_option('[data-s="0"]', 'OU'); pg.click('[data-test]'); pg.wait_for_selector('[data-nx]', timeout=5000); shot('21-lab-2d')
+    assert not [r for r in requests if '/three@' in r], 'en 2D, Three.js ne doit pas être téléchargé'
     b.close()
 print('errors:', errors[:10])
 srv.shutdown()

@@ -1,24 +1,17 @@
-'use strict';
-{
-/* ================= Utilitaires ================= */
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pad = (n) => String(n).padStart(2, '0');
-const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => fmt(new Date());
-const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return fmt(d); };
-const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
-const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+/* AI Architect Academy : interface 2D, professeur IA, Python, routeur et vues.
+   Module ES chargé par index.html. Le moteur pédagogique vit dans js/core/engine.js (testé avec node --test),
+   l'univers 3D dans js/world/ (chargé à la demande), les laboratoires dans js/labs/. */
+import { $, $$, esc, today, addDays, daysBetween, shuffle, clone, withTimeout, norm, weekday, mondayOf } from './js/core/util.js';
+import { on, emit } from './js/core/bus.js';
+import { bind, KEY, fresh, migrate, isSave, ST, EV, stateOf, validated, evidence, conquered, worldOpen, available, bossReady, currentWorld, nextSkill, dueList,
+  learn, checkMastery, recordEx, review, levelOf, rank, gainXP, dayDone, streakNow, checkBadges, worldProgress, labOk } from './js/core/engine.js';
+import { gfx, saveGfx, webglOK, reducedMotion, want3D, quality } from './js/world/gfx.js';
+import { labOf, stationsFor, mountLab, labSummary } from './js/labs/index.js';
+
+/* ================= Utilitaires d'interface ================= */
 const ic = (id, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
-const clone = (o) => JSON.parse(JSON.stringify(o));
-const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
-const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').trim();
 const LETTERS = 'ABCDEFGH';
 const DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-const weekday = (s) => (parse(s).getDay() + 6) % 7; // lundi = 0
-const mondayOf = (s) => addDays(s, -weekday(s));
 
 /* ================= Capacités de la page ================= */
 const cap = (name) => (window.claude && typeof window.claude.use === 'function') ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
@@ -28,21 +21,19 @@ let DB = null, UID = null, AI = null, TTS = null, MIC = null, cloudOn = false;
 let C = null, LESSONS = {};
 const SK = {}, WORLD = {}, GEN = {};
 const SHORT = ['', 'Salle machines', 'Capteurs', 'Registre', 'Qualité', 'Pannes', 'Vision', 'Agent', 'Tour contrôle', 'Usine auto'];
-const RANKS = ['Recrue', 'Explorateur numérique', 'Développeur Python', 'Ingénieur logiciel', 'Analyste data', 'Ingénieur ML', 'Ingénieur deep learning', 'Ingénieur IA', 'Architecte IA junior', 'Architecte IA'];
 
 /* ================= État ================= */
-const KEY = 'aaa-progress-v1';
 let S = null, R = null; // progression, mission en cours
-const fresh = () => ({ v: 1, updatedAt: 0, profile: { name: '', start: today(), minutes: 60, level0: 'debutant' }, xp: 0, skills: {}, worlds: {}, boss: {}, projects: {},
-  badges: {}, stats: { sessions: 0, minutes: 0, reviews: 0, reviewsOk: 0, runs: 0, codeOk: 0, teachOk: 0, challengesOk: 0, quiz: {} }, streak: { count: 0, best: 0, last: null, joker: null }, log: [], run: null });
+bind({ get S() { return S; }, get R() { return R; }, get C() { return C; }, SK, WORLD });
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } } };
-function loadLocal() { const raw = store.get(KEY); if (!raw) return fresh(); try { return Object.assign(fresh(), JSON.parse(raw)); } catch (e) { return fresh(); } }
+function loadLocal() { const raw = store.get(KEY); if (!raw) return fresh(); try { return migrate(JSON.parse(raw)); } catch (e) { return fresh(); } }
 let cloudTimer = null, cloudChain = Promise.resolve();
 function save() {
   S.updatedAt = Date.now();
   store.set(KEY, JSON.stringify(S));
   if (cloudOn) { clearTimeout(cloudTimer); cloudTimer = setTimeout(pushCloud, 1200); }
   paintTop();
+  emit('change');
 }
 function pushCloud() {
   if (!cloudOn) return;
@@ -61,97 +52,12 @@ async function initCloud() {
     cloudOn = true;
     const remote = snap.exists ? snap.data() : null;
     if (remote && remote.v && (remote.updatedAt || 0) > (S.updatedAt || 0)) {
-      S = Object.assign(fresh(), clone(remote)); store.set(KEY, JSON.stringify(S)); closeModal(); route();
+      S = migrate(clone(remote)); store.set(KEY, JSON.stringify(S)); closeModal(); route(); emit('change');
     } else if (S.profile.name) pushCloud();
     setSync(true);
   } catch (e) { cloudOn = false; setSync(false); }
 }
 function setSync(on) { const d = $('#sync'); if (!d) return; d.classList.toggle('on', on); d.title = on ? 'Progression sauvegardée dans ton compte' : 'Progression sauvegardée sur cet appareil'; }
-
-/* ================= Moteur pédagogique ================= */
-const STEPS = [1, 3, 7, 14, 30, 60];
-const ivl = (step) => step < STEPS.length ? STEPS[step] : Math.round(60 * Math.pow(1.6, step - STEPS.length + 1));
-const ST = { gris: 'Non découvert', bleu: 'En apprentissage', vert: 'Maîtrisé', orange: 'À réviser' };
-function stateOf(id) {
-  const s = S.skills[id]; if (!s) return 'gris';
-  if (s.st === 'vert' && s.due && daysBetween(s.due, today()) > Math.max(2, Math.round(ivl(s.step) / 2))) return 'orange';
-  return s.st || 'bleu';
-}
-const validated = (id) => !!S.skills[id] && (S.skills[id].score || 0) >= 0.8;
-function evidence(id) { const s = S.skills[id] || {}; return [(s.kinds || []).length >= 2 && (s.score || 0) >= 0.8, !!s.solo, !!s.teach, !!s.transfer]; }
-const EV = ['Plusieurs exercices réussis', 'Un défi réussi sans aide', 'Expliquée avec tes mots', 'Réutilisée plus tard'];
-const conquered = (n) => !!(S.boss[n] && S.boss[n].passed);
-const worldOpen = (n) => n === 1 || conquered(n - 1) || !!(S.worlds[n] && S.worlds[n].open);
-const prereqOK = (id) => SK[id].pre.every(validated);
-const available = (id) => worldOpen(SK[id].w) && prereqOK(id);
-const bossReady = (n) => worldOpen(n) && WORLD[n].skills.every(validated);
-function currentWorld() { for (const w of C.worlds) if (worldOpen(w.n) && !conquered(w.n)) return w.n; return 9; }
-function nextSkill() {
-  for (const w of C.worlds) if (worldOpen(w.n)) for (const id of w.skills) if (S.skills[id] && !validated(id) && available(id)) return id;
-  for (const w of C.worlds) if (worldOpen(w.n)) for (const id of w.skills) if (!S.skills[id] && available(id)) return id;
-  return null;
-}
-const dueList = () => { const t = today(); return Object.keys(S.skills).filter((id) => SK[id] && S.skills[id].due && S.skills[id].due <= t).sort((a, b) => S.skills[a].due.localeCompare(S.skills[b].due)); };
-function learn(id) {
-  let s = S.skills[id];
-  if (!s) s = S.skills[id] = { st: 'bleu', step: 0, learned: today(), due: addDays(today(), 1), ex: {}, kinds: [], score: 0, solo: false, teach: false, transfer: false, reviews: 0, lapses: 0 };
-  return s;
-}
-function checkMastery(id) {
-  const s = S.skills[id];
-  if (s && s.st !== 'vert' && evidence(id).every(Boolean)) { s.st = 'vert'; toast(`Compétence maîtrisée : ${SK[id].t}`, 'var(--green)'); gainXP(40); }
-}
-function recordEx(id, idx, kind, ok, hinted, total) {
-  const s = learn(id);
-  const val = ok ? (hinted ? 1 : 2) : 0;
-  if (val > (s.ex[idx] || 0)) s.ex[idx] = val;
-  if (ok && !s.kinds.includes(kind)) s.kinds.push(kind);
-  s.score = Object.values(s.ex).filter((v) => v > 0).length / Math.max(1, total);
-  if (R) { if (ok) R.ok++; else R.fails.push({ id, kind }); }
-  checkMastery(id);
-}
-function review(id, q) {
-  const s = S.skills[id]; if (!s) return;
-  const t = today();
-  s.reviews++;
-  if (q === 0) { s.step = 0; s.lapses++; if (s.st === 'vert') s.st = 'orange'; }
-  else if (q === 2) s.step += 1; else if (q === 3) s.step += 2;
-  s.due = addDays(t, q === 0 ? 1 : ivl(s.step));
-  S.stats.reviews++;
-  if (q >= 2) {
-    S.stats.reviewsOk++;
-    if (s.st === 'orange') s.st = 'vert';
-    if (daysBetween(s.learned, t) >= 3) { s.transfer = true; checkMastery(id); }
-  }
-}
-const levelOf = (xp) => { let n = 1; while (50 * n * (n + 1) <= xp) n++; return n; };
-const rank = () => RANKS[C.worlds.filter((w) => conquered(w.n)).length];
-function gainXP(n) { if (!n) return; S.xp += n; if (R) R.xp += n; xpToast(n); }
-function missed(last, t) { let c = 0; for (let d = addDays(last, 1); d < t; d = addDays(d, 1)) if (parse(d).getDay() !== 0) c++; return c; }
-function dayDone(minutes) {
-  const t = today(), st = S.streak;
-  S.stats.sessions++; S.stats.minutes += Math.min(120, Math.max(1, minutes || 0));
-  if (st.last !== t) {
-    if (!st.last) st.count = 1;
-    else {
-      const m = missed(st.last, t);
-      if (m === 0) st.count++;
-      else if (m === 1 && st.joker !== mondayOf(t)) { st.count++; st.joker = mondayOf(t); toast('Joker utilisé : ta série continue', 'var(--amber)'); }
-      else st.count = 1;
-    }
-    st.last = t; st.best = Math.max(st.best, st.count);
-  }
-  checkBadges();
-}
-function streakNow() { const st = S.streak; if (!st.last) return 0; const m = missed(st.last, today()); return m === 0 || (m === 1 && st.joker !== mondayOf(today())) ? st.count : 0; }
-function checkBadges() {
-  const st = S.stats, mastered = Object.keys(S.skills).filter((id) => S.skills[id].st === 'vert').length;
-  const rules = { first: st.sessions >= 1, streak7: S.streak.best >= 7, streak30: S.streak.best >= 30, review50: st.reviewsOk >= 50, code1: st.runs >= 1, debug10: st.codeOk >= 10,
-    teach5: st.teachOk >= 5, challenge5: st.challengesOk >= 5, master10: mastered >= 10, boss1: Object.values(S.boss).some((b) => b.passed),
-    project1: Object.values(S.projects).some((p) => p.done), hours50: st.minutes >= 3000 };
-  for (let n = 1; n <= 9; n++) rules['world' + n] = conquered(n);
-  for (const b of C.badges) if (rules[b.id] && !S.badges[b.id]) { S.badges[b.id] = today(); toast(`Badge débloqué : ${b.t}`, 'var(--yellow)'); S.xp += 25; }
-}
 
 /* ================= Professeur IA ================= */
 const PERSONAS = {
@@ -327,7 +233,6 @@ function paintTop() {
 }
 const robot = (color, cls = 'r') => `<svg class="${cls}" viewBox="0 0 120 120" style="color:${color}" aria-hidden="true"><use href="#robot"/></svg>`;
 const wIcon = (n, color) => `<svg class="p" viewBox="0 0 48 48" style="color:${color}" aria-hidden="true"><use href="#w${n}"/></svg>`;
-function worldProgress(n) { const ids = WORLD[n].skills; return { v: ids.filter(validated).length, m: ids.filter((id) => stateOf(id) === 'vert').length, t: ids.length }; }
 function factorySVG() {
   let g = '';
   for (let i = 0; i < 9; i++) {
@@ -343,48 +248,168 @@ function factorySVG() {
   return `<svg viewBox="0 0 330 230" role="img" aria-label="Plan de l'usine Atlas : ${C.worlds.filter((w) => conquered(w.n)).length} modules sur 9 en service">${lines}${g}</svg>`;
 }
 
+/* ================= Univers 3D ================= */
+// W3.want : la 3D est voulue et possible sur cet appareil ; W3.api : l'univers est chargé ; W3.focus : monde sélectionné dans l'atrium.
+const W3 = { want: false, api: null, loading: null, focus: 0 };
+let routeToken = 0, labCtl = null;
+window.__aaa = { W3, state: () => S }; // poignée de lecture pour les tests de bout en bout et le débogage
+function routeParts() { const h = (location.hash || '#qg').slice(1); const [b, ...rest] = h.split('-'); return [VIEWS[b] ? b : 'qg', rest.join('-')]; }
+/** 'live' : la 3D est au premier plan et répond au pointeur ; 'dim' : toile de fond figée et floutée ; null : pas de 3D. */
+function worldMode(mode) {
+  const b = document.body;
+  b.classList.toggle('w3d', W3.want);
+  b.classList.toggle('w3d-live', W3.want && mode === 'live');
+  b.classList.toggle('w3d-dim', W3.want && mode === 'dim');
+}
+function loadWorld() {
+  if (W3.loading) return W3.loading;
+  document.body.classList.add('w3d-loading');
+  W3.loading = withTimeout(import('./js/world/world.js'), 30000)
+    .then((mod) => mod.createWorld($('#world'), {
+      quality: quality(), auto: gfx().quality === 'auto', reduced: reducedMotion(),
+      onFocus: (n) => { W3.focus = n; portalCard(n); },
+      onEnter: (n) => { location.hash = `#monde-${n}`; },
+      onSkill: (id) => { location.hash = available(id) ? `#mission-${id}` : `#monde-${SK[id].w}`; },
+      onCelebrate: (n) => toast(`Module « ${WORLD[n].factory.name} » en service`, WORLD[n].color),
+      onQualityDrop: (q) => toast(q === 'low' ? 'Qualité 3D réduite pour rester fluide' : 'Qualité 3D ajustée à ton appareil', 'var(--amber)'),
+    }))
+    .then((api) => { W3.api = api; syncWorld(); return api; })
+    .catch((e) => {
+      console.warn('3D indisponible :', e);
+      W3.want = false; W3.api = null; W3.loading = null; worldMode(null);
+      toast('La 3D n’a pas pu démarrer : affichage 2D.', 'var(--amber)'); route();
+      return null;
+    })
+    .finally(() => document.body.classList.remove('w3d-loading'));
+  return W3.loading;
+}
+function unloadWorld() {
+  if (labCtl) { labCtl.destroy(); labCtl = null; }
+  if (W3.api) { try { W3.api.destroy(); } catch (e) { console.warn(e); } }
+  W3.api = null; W3.loading = null;
+}
+function syncWorld() {
+  const [base, arg] = routeParts();
+  if (!W3.want) { worldMode(null); return; }
+  if (base === 'labo') { if (!W3.api || !W3.api.lab) worldMode('dim'); return; } // la vue du labo installe sa scène
+  if (W3.api && W3.api.lab) W3.api.leaveLab();
+  if (base === 'qg') {
+    worldMode('live');
+    if (W3.api) { W3.api.showAtrium({ live: true, focus: W3.focus || currentWorld() }); atriumInsets(); }
+    return;
+  }
+  worldMode('dim');
+  if (!W3.api) return;
+  W3.api.setInsets({});
+  const n = Number(arg);
+  if (base === 'monde' && WORLD[n]) { W3.focus = n; W3.api.showAtrium({ live: false, focus: n }); }
+  else W3.api.backdrop();
+}
+function labInsets() {
+  if (!W3.api || !$('.lab.is3d')) return;
+  const panel = $('.lab-panel'), head = $('.lab-head');
+  if (window.innerWidth >= 1080) W3.api.setInsets({ top: head ? head.getBoundingClientRect().bottom : 0, right: panel ? window.innerWidth - panel.getBoundingClientRect().left + 10 : 0, bottom: 84 });
+  else W3.api.setInsets({ top: head ? head.getBoundingClientRect().bottom : 0, bottom: panel ? Math.max(0, window.innerHeight - panel.getBoundingClientRect().top) : 0 });
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { const [b] = routeParts(); if (b === 'qg') atriumInsets(); else if (b === 'labo') labInsets(); }, 120); });
+document.addEventListener('keydown', (e) => {
+  if (!W3.api || routeParts()[0] !== 'qg' || e.altKey || e.ctrlKey || e.metaKey || !$('#modal').hidden) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); W3.api.atrium.focus(Math.min(9, Math.max(1, (W3.focus || 1) + (e.key === 'ArrowRight' ? 1 : -1)))); }
+});
+
 /* ================= Routeur ================= */
 const VIEWS = {};
 function route() {
   if (!S) return;
+  routeToken++;
   const h = (location.hash || '#qg').slice(1);
   const [base, ...rest] = h.split('-');
   const arg = rest.join('-');
-  $$('.dock a').forEach((a) => a.classList.toggle('on', a.dataset.r === base || (base === 'monde' && a.dataset.r === 'carte') || ((base === 'mission' || base === 'revision' || base === 'boss') && a.dataset.r === 'entrainement')));
+  $$('.dock a').forEach((a) => a.classList.toggle('on', a.dataset.r === base || (base === 'monde' && a.dataset.r === 'carte') || (base === 'labo' && a.dataset.r === 'qg') || ((base === 'mission' || base === 'revision' || base === 'boss') && a.dataset.r === 'entrainement')));
+  if (labCtl) { labCtl.destroy(); labCtl = null; }
   const v = VIEWS[base] || VIEWS.qg;
   if (R && base !== 'entrainement' && base !== 'mission' && base !== 'revision' && base !== 'boss') R = null;
   v(arg);
   window.scrollTo(0, 0);
   paintTop();
+  syncWorld();
 }
 const view = (html) => { const el = $('#view'); el.innerHTML = html; return el; };
 
+/* ================= Laboratoires 3D ================= */
+VIEWS.labo = (arg) => {
+  const [wn, ...rest] = String(arg || '').split('-');
+  const n = Number(wn), lab = labOf(n);
+  if (!lab) { location.hash = '#qg'; return; }
+  const token = routeToken;
+  const el = view(`<div id="labRoot"><div class="panel" style="margin:14vh auto 0;max-width:440px;text-align:center">${ic('spark')} Ouverture ${esc(lab.where)}…</div></div>`);
+  const go = (v3d) => {
+    if (token !== routeToken || !$('#labRoot', el)) return;
+    worldMode(v3d ? 'live' : W3.want ? 'dim' : null);
+    labCtl = mountLab($('#labRoot', el), {
+      lab, stationId: rest.join('-') || null, view3d: v3d, preview: !worldOpen(n),
+      ui: { ic, toast, save, onLayout: labInsets, onStation: (id) => { try { history.replaceState(null, '', `#labo-${n}-${id}`); } catch (e) { /* sans importance */ } } },
+    });
+  };
+  if (!W3.want) { go(null); return; }
+  (W3.api ? Promise.resolve(W3.api) : loadWorld()).then((api) => (api ? api.showLab(lab) : null)).then(go, (e) => { console.warn(e); go(null); });
+};
+
 /* ================= QG ================= */
-VIEWS.qg = () => {
+function qgModel() {
   const t = today(), lv = levelOf(S.xp), lo = 50 * (lv - 1) * lv, hi = 50 * lv * (lv + 1), n = currentWorld(), next = nextSkill(), due = dueList();
   const doneToday = S.streak.last === t, wd = weekday(t), monday = mondayOf(t);
   const daysDone = new Set(S.log.filter((l) => l.date >= monday).map((l) => weekday(l.date)));
   const words = C.words, word = words[daysBetween('2026-01-01', t) % words.length];
   const quizPool = Object.keys(S.skills).filter((id) => LESSONS[id] || GEN[id]);
   const qid = quizPool.length ? quizPool[daysBetween('2026-01-01', t) % quizPool.length] : 'cs-ordi';
+  const lab = labOf(n);
   const missions = [
     ['play', 'var(--cyan)', 'Daily Quest', doneToday ? 'Session du jour terminée. Tu peux en refaire une.' : `Entraînement de ${S.profile.minutes} minutes`, '#entrainement'],
     due.length ? ['refresh', 'var(--orange)', 'Review Mission', `${due.length} notion${due.length > 1 ? 's' : ''} à réviser aujourd'hui`, '#revision'] : null,
     ['bolt', 'var(--pink)', 'Boss Battle', bossReady(n) ? `Le Boss du Monde ${n} t'attend` : `Valide les ${WORLD[n].skills.length} compétences du Monde ${n}`, bossReady(n) ? `#boss-${n}` : `#monde-${n}`],
+    lab ? ['spark', 'var(--cyan)', 'Lab Mission', `Expérimente ${lab.where} (${labSummary(n).done} / ${labSummary(n).total} stations)`, `#labo-${n}`] : null,
     ['factory', 'var(--yellow)', 'Project Mission', WORLD[n].project.title, `#projet-${n}`],
     ['bug', 'var(--blue)', 'Debug Mission', 'Corrige un programme cassé', '#codelab'],
     ['target', 'var(--lime)', 'Architecture Challenge', 'Un problème de conception avec l’architecte senior', '#prof-architecte'],
   ].filter(Boolean);
+  return { t, lv, lo, hi, n, next, due, doneToday, wd, daysDone, word, qid, missions };
+}
+const qgHero = (m) => `<div class="kicker" style="--c:var(--cyan)">${ic('star')}Niveau ${m.lv} · ${esc(rank())}</div>
+        <h1 id="hello">Bon retour, ${esc(S.profile.name || 'recrue')} !</h1>
+        <div class="stats"><span class="chip fl">${ic('flame')}${streakNow()} jour${streakNow() > 1 ? 's' : ''}</span><span class="chip xp">${ic('star')}${S.xp} XP</span><span class="chip" style="color:#86efac">${ic('check')}${Object.keys(S.skills).filter((id) => stateOf(id) === 'vert').length} maîtrisées</span></div>
+        <div class="row small muted xpline" style="justify-content:space-between"><span>Progression du niveau</span><span>${S.xp - m.lo} / ${m.hi - m.lo} XP</span></div>
+        <div class="bar" style="--c:var(--cyan);margin:6px 0 16px"><i style="width:${Math.round(((S.xp - m.lo) / (m.hi - m.lo)) * 100)}%"></i></div>
+        <div class="row"><a class="btn solid" href="#entrainement">${ic('play')}${m.doneToday ? 'Nouvelle session' : 'Lancer l’entraînement'}</a><button class="btn" type="button" id="short">${ic('clock')}<span class="hide-sm">Session courte de</span>25 min</button></div>`;
+const qgToday = (m) => `<section class="panel neon today" aria-labelledby="auj"><div class="kicker">${ic('target')}Aujourd'hui</div><h2 id="auj" style="font-size:20px">${esc(C.week[m.wd])}</h2>
+      <p class="small muted" style="margin:8px 0 0">${m.next ? `Prochaine notion : <b style="color:var(--ink)">${esc(SK[m.next].t)}</b>` : 'Toutes les notions disponibles sont commencées.'}</p>
+      <div class="week">${DAYS.map((d, i) => `<span class="${i === m.wd ? 't' : m.daysDone.has(i) ? 'd' : ''}">${d}</span>`).join('')}</div></section>`;
+const qgMissions = (m) => `<section class="panel" aria-labelledby="mis"><h2 id="mis" style="font-size:19px;margin-bottom:10px">Missions</h2><div style="display:grid;gap:8px">${m.missions.map((x) => `<a class="mission" href="${x[4]}" style="--c:${x[1]}">${ic(x[0])}<div><b>${x[2]}</b><span>${esc(x[3])}</span></div></a>`).join('')}</div></section>`;
+const qgFactory = () => `<section class="panel neon factory" style="--c:var(--yellow)" aria-labelledby="usine"><div class="kicker">${ic('factory')}Fil rouge</div><h2 id="usine" style="font-size:20px;margin-bottom:10px">L'usine Atlas</h2>${factorySVG()}<p class="small muted" style="margin:10px 0 0">Chaque Boss vaincu met un module en service${W3.want ? ' et allume un anneau de la couronne Atlas, au sommet de la tour' : ''}.</p></section>`;
+const qgQuiz = () => `<section class="panel neon" style="--c:var(--blue)" aria-labelledby="quiz"><div class="kicker">${ic('bolt')}Quiz éclair</div><h2 id="quiz" class="hidden">Quiz éclair</h2><div id="quizBox" class="small muted">Chargement…</div></section>`;
+const qgWord = (m) => `<section class="panel neon word" aria-labelledby="mot"><div class="kicker">${ic('book')}Mot technique du jour</div><h2 id="mot" class="en">${esc(m.word.en)}</h2><p style="margin:0 0 6px"><b>${esc(m.word.fr)}</b></p><p class="small muted" style="margin:0">${esc(m.word.d)}</p>${TTS ? `<button class="btn sm ghost" type="button" id="say" style="margin-top:10px">${ic('speaker')}Écouter</button>` : ''}</section>`;
+const qgProf = () => `<section class="panel neon" style="--c:var(--violet)"><div class="kicker">${ic('bot')}Professeur IA</div><p class="small" style="margin:0 0 12px">${AI ? 'Pose ta question : le professeur connaît ton niveau et tes difficultés.' : 'Le professeur IA n’est pas disponible dans cette vue ; les cours et exercices fonctionnent sans lui.'}</p><a class="btn sm" href="#prof">${ic('spark')}Ouvrir le chat</a></section>`;
+function wireQG(el, m) {
+  $('#short', el).addEventListener('click', () => { startRun('daily', { mode: 25 }); location.hash = '#entrainement'; });
+  const say = $('#say', el); if (say) say.addEventListener('click', () => speak(`${m.word.en}. ${m.word.fr}.`, 'en'));
+  (async () => {
+    const les = await getLesson(m.qid); const box = $('#quizBox'); if (!box || !les) return;
+    const pool = les.x.map((x, i) => [x, i]).filter(([x]) => ['qcm', 'vf', 'trou'].includes(x.k));
+    if (!pool.length) { box.textContent = 'Pas de quiz pour l’instant.'; return; }
+    const [x] = pool[daysBetween('2026-01-01', m.t) % pool.length];
+    box.classList.remove('small', 'muted');
+    mountExercise(box, x, { noHint: true, onDone: (r) => { const k = `${m.t}:${m.qid}`; if (r.ok && !S.stats.quiz[k]) { S.stats.quiz = { [k]: 1 }; gainXP(5); save(); } } });
+  })();
+}
+VIEWS.qg = () => { const m = qgModel(); if (W3.want) qg3d(m); else qg2d(m); };
+function qg2d(m) {
   const el = view(`<div class="qg">
   <div class="col center">
     <section class="panel neon hero" aria-labelledby="hello">
       <div>
-        <div class="kicker" style="--c:var(--cyan)">${ic('star')}Niveau ${lv} · ${esc(rank())}</div>
-        <h1 id="hello">Bon retour, ${esc(S.profile.name || 'recrue')} !</h1>
-        <div class="stats"><span class="chip fl">${ic('flame')}${streakNow()} jour${streakNow() > 1 ? 's' : ''}</span><span class="chip xp">${ic('star')}${S.xp} XP</span><span class="chip" style="color:#86efac">${ic('check')}${Object.keys(S.skills).filter((id) => stateOf(id) === 'vert').length} maîtrisées</span></div>
-        <div class="row small muted" style="justify-content:space-between"><span>Progression du niveau</span><span>${S.xp - lo} / ${hi - lo} XP</span></div>
-        <div class="bar" style="--c:var(--cyan);margin:6px 0 16px"><i style="width:${Math.round(((S.xp - lo) / (hi - lo)) * 100)}%"></i></div>
-        <div class="row"><a class="btn solid" href="#entrainement">${ic('play')}${doneToday ? 'Nouvelle session' : 'Lancer l’entraînement'}</a><button class="btn" type="button" id="short">${ic('clock')}Session courte de 25 min</button></div>
+        ${qgHero(m)}
       </div>
       ${robot('var(--cyan)', 'bot')}
     </section>
@@ -395,28 +420,63 @@ VIEWS.qg = () => {
     </section>
   </div>
   <div class="col left">
-    <section class="panel neon today" aria-labelledby="auj"><div class="kicker">${ic('target')}Aujourd'hui</div><h2 id="auj" style="font-size:20px">${esc(C.week[wd])}</h2>
-      <p class="small muted" style="margin:8px 0 0">${next ? `Prochaine notion : <b style="color:var(--ink)">${esc(SK[next].t)}</b>` : 'Toutes les notions disponibles sont commencées.'}</p>
-      <div class="week">${DAYS.map((d, i) => `<span class="${i === wd ? 't' : daysDone.has(i) ? 'd' : ''}">${d}</span>`).join('')}</div></section>
-    <section class="panel" aria-labelledby="mis"><h2 id="mis" style="font-size:19px;margin-bottom:10px">Missions</h2><div style="display:grid;gap:8px">${missions.map((m) => `<a class="mission" href="${m[4]}" style="--c:${m[1]}">${ic(m[0])}<div><b>${m[2]}</b><span>${esc(m[3])}</span></div></a>`).join('')}</div></section>
+    ${qgToday(m)}
+    ${qgMissions(m)}
   </div>
   <div class="col right">
-    <section class="panel neon factory" style="--c:var(--yellow)" aria-labelledby="usine"><div class="kicker">${ic('factory')}Fil rouge</div><h2 id="usine" style="font-size:20px;margin-bottom:10px">L'usine Atlas</h2>${factorySVG()}<p class="small muted" style="margin:10px 0 0">Chaque Boss vaincu met un module en service.</p></section>
-    <section class="panel neon" style="--c:var(--blue)" aria-labelledby="quiz"><div class="kicker">${ic('bolt')}Quiz éclair</div><h2 id="quiz" class="hidden">Quiz éclair</h2><div id="quizBox" class="small muted">Chargement…</div></section>
-    <section class="panel neon word" aria-labelledby="mot"><div class="kicker">${ic('book')}Mot technique du jour</div><h2 id="mot" class="en">${esc(word.en)}</h2><p style="margin:0 0 6px"><b>${esc(word.fr)}</b></p><p class="small muted" style="margin:0">${esc(word.d)}</p>${TTS ? `<button class="btn sm ghost" type="button" id="say" style="margin-top:10px">${ic('speaker')}Écouter</button>` : ''}</section>
-    <section class="panel neon" style="--c:var(--violet)"><div class="kicker">${ic('bot')}Professeur IA</div><p class="small" style="margin:0 0 12px">${AI ? 'Pose ta question : le professeur connaît ton niveau et tes difficultés.' : 'Le professeur IA n’est pas disponible dans cette vue ; les cours et exercices fonctionnent sans lui.'}</p><a class="btn sm" href="#prof">${ic('spark')}Ouvrir le chat</a></section>
+    ${qgFactory()}
+    ${qgQuiz()}
+    ${qgWord(m)}
+    ${qgProf()}
   </div></div>`);
-  $('#short', el).addEventListener('click', () => { startRun('daily', { mode: 25 }); location.hash = '#entrainement'; });
-  const say = $('#say', el); if (say) say.addEventListener('click', () => speak(`${word.en}. ${word.fr}.`, 'en'));
-  (async () => {
-    const les = await getLesson(qid); const box = $('#quizBox'); if (!box || !les) return;
-    const pool = les.x.map((x, i) => [x, i]).filter(([x]) => ['qcm', 'vf', 'trou'].includes(x.k));
-    if (!pool.length) { box.textContent = 'Pas de quiz pour l’instant.'; return; }
-    const [x] = pool[daysBetween('2026-01-01', t) % pool.length];
-    box.classList.remove('small', 'muted');
-    mountExercise(box, x, { noHint: true, onDone: (r) => { const k = `${t}:${qid}`; if (r.ok && !S.stats.quiz[k]) { S.stats.quiz = { [k]: 1 }; gainXP(5); save(); } } });
-  })();
-};
+  wireQG(el, m);
+}
+/* QG en 3D : la Tour Atlas occupe l'écran, l'interface flotte autour (en haut, en bas, sur les côtés). */
+function qg3d(m) {
+  const el = view(`<div class="atr">
+  <div class="atr-stage">
+    <section class="panel neon atr-hero" style="--c:var(--cyan)" aria-labelledby="hello">${qgHero(m)}</section>
+    <section class="panel neon atr-card" id="pcard" aria-live="polite" aria-label="Monde sélectionné"></section>
+  </div>
+  <div class="atr-cols">
+    <div class="atr-col atr-left">${qgToday(m)}${qgMissions(m)}</div>
+    <div class="atr-col atr-right">${qgFactory()}${qgQuiz()}${qgWord(m)}${qgProf()}</div>
+  </div>
+  <nav class="sr-only" aria-label="Les 9 mondes"><ul>${C.worlds.map((w) => `<li><a href="#monde-${w.n}">Monde ${w.n} : ${esc(w.name)}, ${conquered(w.n) ? 'conquis' : worldOpen(w.n) ? `${worldProgress(w.n).v} compétences validées sur ${w.skills.length}` : 'verrouillé'}</a></li>`).join('')}</ul></nav>
+  </div>`);
+  wireQG(el, m);
+  if (!W3.focus) W3.focus = m.n;
+  portalCard(W3.focus);
+  requestAnimationFrame(atriumInsets);
+}
+function portalCard(n) {
+  const box = $('#pcard'); if (!box) return;
+  const w = WORLD[n], open = worldOpen(n), won = conquered(n), p = worldProgress(n), boss = bossReady(n) && !won, lab = labOf(n), here = currentWorld() === n, nx = nextSkill();
+  const say = !open ? `Ce monde s'ouvre quand tu bats le Boss du Monde ${n - 1}. Tu peux déjà parcourir son programme${lab ? ' et visiter son labo en aperçu' : ''}.`
+    : won ? `Module « ${w.factory.name} » en service dans l'usine Atlas.`
+    : boss ? 'Toutes les compétences sont validées : le Boss t’attend.'
+    : here && nx && SK[nx].w === n ? `Tu es ici. Prochaine notion : « ${SK[nx].t} ».`
+    : `${p.t - p.v} compétence${p.t - p.v > 1 ? 's' : ''} à valider avant le Boss.`;
+  const ls = lab ? labSummary(n) : null;
+  box.style.setProperty('--c', w.color);
+  box.innerHTML = `<div class="pc-top"><button class="pc-nav" type="button" data-nav="-1" aria-label="Monde précédent" ${n === 1 ? 'disabled' : ''}>‹</button>
+    <div class="pc-main"><div class="kicker"><svg class="ic" aria-hidden="true" viewBox="0 0 48 48"><use href="#w${n}"/></svg>Monde ${n} · ${esc(w.tag)} · ${esc(w.months)}</div><h2>${esc(w.name)}</h2>
+    <div class="bar" style="margin:8px 0 6px"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div><p class="small muted" style="margin:0">${open ? `${p.v} / ${p.t} validées · ${p.m} maîtrisées` : `${p.t} compétences · ${esc(w.months)}`}${ls ? ` · labo ${ls.done} / ${ls.total}` : ''}</p></div>
+    <button class="pc-nav" type="button" data-nav="1" aria-label="Monde suivant" ${n === 9 ? 'disabled' : ''}>›</button></div>
+    <p class="pc-say">${open ? '' : ic('lock')}${esc(say)}</p>
+    <div class="row pc-act"><a class="btn sm solid" href="#monde-${n}">${ic(open ? 'arrow' : 'map')}${open ? 'Entrer' : 'Programme'}</a>${lab ? `<a class="btn sm" href="#labo-${n}">${ic('spark')}${open ? 'Labo 3D' : 'Aperçu du labo'}</a>` : ''}${boss ? `<a class="btn sm" href="#boss-${n}" style="--c:var(--pink)">${ic('bolt')}Boss</a>` : ''}<button class="btn sm ghost" type="button" data-over aria-pressed="${W3.api && W3.api.atrium.zGoal > 0.5 ? 'true' : 'false'}">${ic('map')}Vue d’ensemble</button></div>`;
+  $$('[data-nav]', box).forEach((b) => b.addEventListener('click', () => { if (W3.api) W3.api.atrium.focus(Math.min(9, Math.max(1, n + Number(b.dataset.nav)))); }));
+  $('[data-over]', box).addEventListener('click', (e) => { if (!W3.api) return; const on = W3.api.atrium.zGoal < 0.5; W3.api.atrium.overview(on); e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+}
+/* La vue 3D se recentre dans l'espace laissé libre par les panneaux. */
+function atriumInsets() {
+  if (!W3.api || !$('.atr')) return;
+  const desk = window.innerWidth >= 1080, hero = $('.atr-hero'), card = $('#pcard'), bar = $('.top');
+  if (desk && hero) $('.atr').style.setProperty('--hero-h', hero.offsetHeight + 'px');
+  const top = Math.max(bar ? bar.getBoundingClientRect().bottom : 0, !desk && hero ? hero.getBoundingClientRect().bottom : 0), bottom = card ? Math.max(0, window.innerHeight - card.getBoundingClientRect().top) : 0;
+  const left = desk && $('.atr-left') ? $('.atr-left').getBoundingClientRect().right : 0, right = desk && $('.atr-right') ? window.innerWidth - $('.atr-right').getBoundingClientRect().left : 0;
+  W3.api.setInsets({ top, bottom, left, right });
+}
 
 /* ================= Exercices ================= */
 function mountExercise(box, x, o = {}) {
@@ -674,11 +734,13 @@ function stepReport(box) {
   const touched = [...new Set([R.skill, ...(R.queue || [])].filter(Boolean))];
   const fails = [...new Set(R.fails.map((f) => `${SK[f.id] ? SK[f.id].t : f.id} (${f.kind})`))];
   const nx = nextSkill(), tomorrow = Object.keys(S.skills).filter((id) => S.skills[id].due <= addDays(today(), 1)).length;
+  const labHint = R.skill && !(S.skills[R.skill] || {}).transfer ? stationsFor(R.skill).find((x) => worldOpen(x.lab.world)) : null;
   box.innerHTML = `<div class="kicker">${ic('trophy')}Mission Report</div><h2>Mission accomplie</h2>
   <div class="row" style="margin:6px 0 14px"><span class="chip xp">${ic('star')}+${R.xp} XP</span><span class="chip">${ic('clock')}${mins} min</span><span class="chip" style="color:#86efac">${ic('check')}${R.ok} réussite${R.ok > 1 ? 's' : ''}</span></div>
   ${touched.length ? `<h3 style="font-size:17px;margin:10px 0">Compétences travaillées</h3><div class="skills">${touched.map((id) => `<div class="sk"><span class="dot st-${stateOf(id)}"></span><div><h4>${esc(SK[id].t)}</h4><div class="pips">${evidence(id).map((v, i) => `<i class="${v ? 'on' : ''}" title="${EV[i]}"></i>`).join('')}</div></div><span class="pill st-${stateOf(id)}">${ST[stateOf(id)]}</span></div>`).join('')}</div>` : ''}
   <h3 style="font-size:17px;margin:16px 0 8px">Difficultés détectées</h3><p class="small ${fails.length ? '' : 'muted'}">${fails.length ? fails.map(esc).join(' · ') : 'Aucune : bel enchaînement.'}</p>
   <h3 style="font-size:17px;margin:16px 0 8px">Prochaine session</h3><p class="small">${nx ? `Nouvelle notion : <b>${esc(SK[nx].t)}</b>. ` : ''}${tomorrow} révision${tomorrow > 1 ? 's' : ''} prévue${tomorrow > 1 ? 's' : ''} d'ici demain.</p>
+  ${labHint ? `<div class="fb" style="--c:var(--cyan);margin-top:12px">${ic('spark')} <b>Mets-la en pratique :</b> la station « ${esc(labHint.st.title)} » du labo 3D réutilise « ${esc(SK[labHint.st.skill].t)} » dans un autre contexte. <a href="#labo-${labHint.lab.world}-${labHint.st.id}">Ouvrir la station</a></div>` : ''}
   <label class="f">Comment te sens-tu ?<select id="mood"><option value="">Choisis</option><option value="5">En pleine forme</option><option value="4">Bien</option><option value="3">Correct</option><option value="2">Fatigué</option><option value="1">Découragé</option></select></label>
   <label class="f">Une phrase pour ton journal (facultatif)<input type="text" id="note" maxlength="200" placeholder="Ce que j'ai retenu aujourd'hui…"></label>
   <button class="btn solid" type="button" id="end">${ic('check')}Terminer et revenir au QG</button>`;
@@ -699,6 +761,14 @@ VIEWS.carte = () => {
     return `<a class="panel neon wrow ${open ? '' : 'locked'}" href="#monde-${w.n}" style="--c:${w.color};${open ? '' : 'filter:saturate(.3) brightness(.75)'}">${robot(w.color)}<div><div class="n small" style="color:${w.color};font-family:var(--display);font-weight:600">Monde ${w.n} · ${esc(w.months)}</div><h3>${esc(w.name)}</h3><p class="small muted" style="margin:4px 0 8px">${esc(w.desc)}</p>${open ? `<div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div>` : `<span class="small muted">${ic('lock')} Battre le Boss du Monde ${w.n - 1}</span>`}</div><span class="go chip">${conquered(w.n) ? `${ic('trophy')}Conquis` : open ? `${p.v} / ${p.t}` : ic('lock')}</span></a>`; }).join('')}</div>
   <section class="panel" style="margin-top:18px"><h2 style="font-size:20px;margin-bottom:10px">Roadmap sur 12 mois</h2><div class="road">${C.months.map((m) => `<div class="${m.w === n ? 'now' : conquered(m.w) ? 'past' : ''}"><b>Mois ${m.m}</b><span><b style="color:var(--ink);font-family:Inter">${esc(m.t)}</b> <span class="small muted">· ${esc(m.d)}</span></span></div>`).join('')}</div><p class="small muted" style="margin:12px 0 0">312 heures environ, à raison d'une heure par jour six jours sur sept. C'est une structure, pas une date butoir : ralentis ou accélère selon tes résultats.</p></section>`);
 };
+/* Panneau du labo 3D sur la page d'un monde : stations, compétence travaillée, réussite. */
+function labPanel(n) {
+  const lab = labOf(n); if (!lab) return '';
+  const open = worldOpen(n), sum = labSummary(n);
+  return `<div class="panel neon" style="--c:${WORLD[n].color}"><div class="kicker">${ic('spark')}Labo 3D · ${sum.done} / ${sum.total} stations</div><h2 style="font-size:20px">${esc(lab.name)}</h2><p class="small muted">${esc(lab.desc)}</p>
+    <div style="display:grid;gap:8px;margin:10px 0 12px">${lab.stations.map((st) => `<a class="mission" href="#labo-${n}-${st.id}" style="--c:${labOk(st.id) ? 'var(--green)' : WORLD[n].color}">${ic(labOk(st.id) ? 'check' : 'target')}<div><b>${esc(st.title)}</b><span>${esc(SK[st.skill].t)}</span></div></a>`).join('')}</div>
+    <a class="btn" href="#labo-${n}">${ic('arrow')}${open ? 'Entrer dans le labo' : 'Aperçu du labo'}</a>${W3.want ? '' : '<p class="small muted" style="margin:10px 0 0">Les stations marchent aussi en 2D ; la 3D les rend plus parlantes.</p>'}</div>`;
+}
 VIEWS.monde = (arg) => {
   const n = Number(arg), w = WORLD[n]; if (!w) { location.hash = '#carte'; return; }
   const open = worldOpen(n), p = worldProgress(n);
@@ -706,9 +776,10 @@ VIEWS.monde = (arg) => {
   <section class="panel neon" style="--c:${w.color};margin:10px 0 18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center"><svg viewBox="0 0 120 120" aria-hidden="true" style="width:96px;height:96px;color:${w.color};filter:drop-shadow(0 0 10px ${w.color})"><use href="#robot"/></svg><div><div class="kicker" style="--c:${w.color}">Monde ${n} · ${esc(w.tag)} · ${esc(w.months)}</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(w.name)}</h1><p class="muted" style="margin:6px 0 10px">${esc(w.desc)}</p><div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div><p class="small muted" style="margin:6px 0 0">${p.v} / ${p.t} validées · ${p.m} maîtrisées</p></div></section>
   ${open ? '' : `<div class="panel" style="margin-bottom:18px">${ic('lock')} Ce monde s'ouvre quand tu bats le Boss du Monde ${n - 1}. Tu peux déjà parcourir son programme.</div>`}
   <div class="grid2"><section><h2 style="font-size:20px;margin-bottom:10px">Compétences</h2><div class="skills">${w.skills.map((id) => { const s = SK[id], st = stateOf(id), av = available(id);
-    return `<div class="sk"><span class="dot st-${st}"></span><div><h4>${esc(s.t)}</h4><p class="small muted" style="margin:2px 0 0">${esc(s.d)}</p><div class="pips" aria-label="Preuves de maîtrise">${evidence(id).map((v, i) => `<i class="${v ? 'on' : ''}" title="${EV[i]}"></i>`).join('')}</div></div><div style="display:grid;gap:6px;justify-items:end"><span class="pill st-${st}">${ST[st]}</span>${av ? `<a class="btn sm" href="#mission-${id}" style="--c:${w.color}">${S.skills[id] ? 'Reprendre' : 'Étudier'}</a>` : `<span class="small muted">${ic('lock')}</span>`}</div></div>`; }).join('')}</div>
-  <p class="small muted" style="margin-top:12px">Les 4 barres : ${EV.join(' · ')}. Une compétence est maîtrisée quand les quatre sont allumées.</p></section>
-  <section class="col"><div class="panel neon" style="--c:var(--pink)"><div class="kicker">${ic('bolt')}Boss Battle</div><h2 style="font-size:20px">Examen du Monde ${n}</h2><p class="small muted">Questions sans aide, tirées de tout le monde. 80 % pour vaincre le Boss et débloquer la suite.</p>${conquered(n) ? `<p class="pill st-vert">${ic('check')}Vaincu avec ${S.boss[n].score} %</p>` : ''}<a class="btn" href="#boss-${n}" ${bossReady(n) ? '' : 'aria-disabled="true" style="opacity:.45;pointer-events:none"'}>${ic('bolt')}${bossReady(n) ? 'Affronter le Boss' : 'Valide toutes les compétences d’abord'}</a></div>
+    const ls = stationsFor(id)[0];
+    return `<div class="sk"><span class="dot st-${st}"></span><div><h4>${esc(s.t)}</h4><p class="small muted" style="margin:2px 0 0">${esc(s.d)}${ls ? ` · <a href="#labo-${ls.lab.world}-${ls.st.id}">${labOk(ls.st.id) ? 'labo réussi' : 'labo 3D'}</a>` : ''}</p><div class="pips" aria-label="Preuves de maîtrise">${evidence(id).map((v, i) => `<i class="${v ? 'on' : ''}" title="${EV[i]}"></i>`).join('')}</div></div><div style="display:grid;gap:6px;justify-items:end"><span class="pill st-${st}">${ST[st]}</span>${av ? `<a class="btn sm" href="#mission-${id}" style="--c:${w.color}">${S.skills[id] ? 'Reprendre' : 'Étudier'}</a>` : `<span class="small muted">${ic('lock')}</span>`}</div></div>`; }).join('')}</div>
+  <p class="small muted" style="margin-top:12px">Les 4 barres : ${EV.join(' · ')}. Une compétence est maîtrisée quand les quatre sont allumées. La 4e s’obtient en révisant au moins 3 jours après l’apprentissage, au Boss, avec le projet${labOf(n) ? ' ou dans une station du labo 3D' : ''}.</p></section>
+  <section class="col">${labPanel(n)}<div class="panel neon" style="--c:var(--pink)"><div class="kicker">${ic('bolt')}Boss Battle</div><h2 style="font-size:20px">Examen du Monde ${n}</h2><p class="small muted">Questions sans aide, tirées de tout le monde. 80 % pour vaincre le Boss et débloquer la suite.</p>${conquered(n) ? `<p class="pill st-vert">${ic('check')}Vaincu avec ${S.boss[n].score} %</p>` : ''}<a class="btn" href="#boss-${n}" ${bossReady(n) ? '' : 'aria-disabled="true" style="opacity:.45;pointer-events:none"'}>${ic('bolt')}${bossReady(n) ? 'Affronter le Boss' : 'Valide toutes les compétences d’abord'}</a></div>
   <div class="panel neon" style="--c:var(--yellow)"><div class="kicker">${ic('factory')}Projet du samedi · ${esc(w.factory.name)}</div><h2 style="font-size:20px">${esc(w.project.title)}</h2><p class="small muted">${esc(w.factory.desc)}</p><a class="btn" href="#projet-${n}">${ic('arrow')}Voir le projet</a></div>
   <div class="panel"><div class="kicker" style="--c:var(--cyan)">${ic('book')}Pour approfondir</div>${w.guide.map((g) => `<p style="margin:6px 0"><a href="${esc(g.url)}" target="_blank" rel="noopener">Chapitre ${g.ch} · ${esc(g.t)}</a></p>`).join('')}</div></section></div>`);
   return el;
@@ -828,19 +899,30 @@ VIEWS.profil = () => {
   const el = view(`<div class="grid2">
   <section class="panel neon" style="--c:var(--cyan)"><div class="kicker">${ic('user')}Profil</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(S.profile.name || 'Recrue')}</h1><p class="muted" style="margin:6px 0 14px">Niveau ${lv} · ${esc(rank())} · inscrit le ${esc(S.profile.start)}</p>
     <div class="grid2" style="gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))">${[[S.xp, 'XP au total'], [streakNow(), 'jours de série'], [S.streak.best, 'record de série'], [Math.round(st.minutes / 60), 'heures d’entraînement'], [st.sessions, 'sessions'], [mastered, 'compétences maîtrisées'], [st.reviewsOk, 'révisions réussies'], [st.codeOk, 'programmes validés']].map(([v, l]) => `<div class="panel" style="padding:12px"><div class="big" style="font-size:26px">${v}</div><div class="small muted">${l}</div></div>`).join('')}</div></section>
-  <section class="panel"><h2 style="font-size:20px;margin-bottom:12px">Badges</h2><div class="badges">${C.badges.map((b) => `<div class="badge ${S.badges[b.id] ? 'on' : ''}">${ic(b.id.startsWith('world') ? 'trophy' : b.id.startsWith('streak') ? 'flame' : 'star')}<b>${esc(b.t)}</b><span>${esc(b.d)}</span></div>`).join('')}</div></section>
+  <section class="panel"><h2 style="font-size:20px;margin-bottom:12px">Badges</h2><div class="badges">${C.badges.map((b) => `<div class="badge ${S.badges[b.id] ? 'on' : ''}">${ic(b.id.startsWith('world') ? 'trophy' : b.id.startsWith('streak') ? 'flame' : b.id === 'lab3' ? 'spark' : 'star')}<b>${esc(b.t)}</b><span>${esc(b.d)}</span></div>`).join('')}</div></section>
   <section class="panel"><h2 style="font-size:20px;margin-bottom:12px">Ma semaine type</h2><div class="road">${C.week.map((d, i) => `<div class="${i === weekday(today()) ? 'now' : ''}"><b>${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'][i]}</b><span>${esc(d)}</span></div>`).join('')}</div><p class="small muted" style="margin:10px 0 0">Chaque samedi, tu livres quelque chose, même petit. Le dimanche ne casse jamais ta série, et un joker par semaine couvre un jour manqué.</p></section>
   <section class="panel"><h2 style="font-size:20px;margin-bottom:6px">Réglages</h2>
     <label class="f">Pseudo<input type="text" id="pname" maxlength="30" value="${esc(S.profile.name)}"></label>
     <label class="f">Session par défaut<select id="pmin"><option value="60" ${S.profile.minutes === 60 ? 'selected' : ''}>Complète, 60 minutes (6 activités)</option><option value="25" ${S.profile.minutes === 25 ? 'selected' : ''}>Courte, 25 minutes (4 activités)</option></select></label>
     <button class="btn sm" type="button" id="psave">${ic('check')}Enregistrer</button>
+    <h3 style="font-size:17px;margin:20px 0 6px">Affichage sur cet appareil</h3>
+    <label class="f">Univers<select id="gmode" ${webglOK() ? '' : 'disabled'}><option value="3d" ${gfx().mode !== '2d' && webglOK() ? 'selected' : ''}>3D immersive : la Tour Atlas et les labos</option><option value="2d" ${gfx().mode === '2d' || !webglOK() ? 'selected' : ''}>2D classique, plus légère</option></select></label>
+    <label class="f">Qualité de la 3D<select id="gq" ${W3.want ? '' : 'disabled'}>${[['auto', 'Automatique (s’adapte à l’appareil)'], ['high', 'Haute'], ['medium', 'Moyenne'], ['low', 'Économe (batterie)']].map(([v, l]) => `<option value="${v}" ${gfx().quality === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p class="small muted" style="margin:0">${webglOK() ? 'Ces réglages restent sur cet appareil : ils ne changent rien à ta progression.' : 'Cet appareil ne permet pas la 3D (WebGL 2 indisponible) : l’académie reste en 2D, avec les mêmes cours, exercices et labos.'}</p>
     <h3 style="font-size:17px;margin:20px 0 6px">Sauvegarde</h3><p class="small muted" style="margin:0 0 10px">${cloudOn ? 'Ta progression est enregistrée dans ton compte et suit tes appareils.' : 'Ta progression est enregistrée sur cet appareil. Copie une sauvegarde de temps en temps.'}</p>
     <div class="row"><button class="btn sm" type="button" id="bk">${ic('copy')}Copier ma sauvegarde</button><button class="btn sm ghost" type="button" id="rs">Restaurer</button><button class="btn sm ghost" type="button" id="reset" style="--c:var(--red)">Tout recommencer</button></div></section></div>`);
   $('#psave', el).addEventListener('click', () => { S.profile.name = $('#pname', el).value.trim().slice(0, 30); S.profile.minutes = Number($('#pmin', el).value) === 25 ? 25 : 60; save(); toast('Réglages enregistrés', 'var(--green)'); });
+  $('#gmode', el).addEventListener('change', (e) => {
+    saveGfx({ mode: e.target.value });
+    if (e.target.value === '2d') { unloadWorld(); W3.want = false; worldMode(null); toast('Affichage 2D', 'var(--cyan)'); }
+    else { W3.want = want3D(); if (W3.want) { loadWorld(); toast('Univers 3D activé', 'var(--cyan)'); } }
+    VIEWS.profil();
+  });
+  $('#gq', el).addEventListener('change', (e) => { saveGfx({ quality: e.target.value }); if (W3.api) W3.api.setQuality(quality(), e.target.value === 'auto'); toast('Qualité 3D enregistrée', 'var(--green)'); });
   $('#bk', el).addEventListener('click', () => { const t = JSON.stringify(S); try { navigator.clipboard.writeText(t).then(() => toast('Sauvegarde copiée', 'var(--green)'), () => toast('Copie impossible ici', 'var(--amber)')); } catch (e) { toast('Copie impossible ici', 'var(--amber)'); } });
   $('#rs', el).addEventListener('click', () => openModal(`<h2 style="font-size:22px">Restaurer une sauvegarde</h2><p class="small muted">Colle le texte copié depuis « Copier ma sauvegarde ».</p><textarea id="rtxt"></textarea><div class="row" style="margin-top:12px"><button class="btn solid" type="button" id="rgo">Restaurer</button><button class="btn ghost" type="button" id="rno">Annuler</button></div>`, (m) => {
     $('#rno', m).addEventListener('click', closeModal);
-    $('#rgo', m).addEventListener('click', () => { try { const d = JSON.parse($('#rtxt', m).value); if (!d || d.v !== 1 || !d.profile) throw new Error('format'); S = Object.assign(fresh(), d); save(); closeModal(); toast('Progression restaurée', 'var(--green)'); route(); } catch (e) { toast('Ce texte n’est pas une sauvegarde valide', 'var(--red)'); } });
+    $('#rgo', m).addEventListener('click', () => { try { const d = JSON.parse($('#rtxt', m).value); if (!isSave(d)) throw new Error('format'); S = migrate(d); save(); closeModal(); toast('Progression restaurée', 'var(--green)'); route(); } catch (e) { toast('Ce texte n’est pas une sauvegarde valide', 'var(--red)'); } });
   }));
   $('#reset', el).addEventListener('click', () => openModal(`<h2 style="font-size:22px">Tout recommencer ?</h2><p>XP, compétences, badges et série seront effacés. Copie d'abord ta sauvegarde si tu veux pouvoir revenir en arrière.</p><div class="row"><button class="btn" type="button" id="yes" style="--c:var(--red)">Effacer ma progression</button><button class="btn ghost" type="button" id="no">Annuler</button></div>`, (m) => {
     $('#no', m).addEventListener('click', closeModal);
@@ -868,6 +950,8 @@ function onboarding() {
 
 /* ================= Démarrage ================= */
 async function boot() {
+  on('toast', (text, color) => toast(text, color));
+  on('xp', xpToast);
   S = loadLocal();
   try {
     const [cur, les] = await Promise.all([fetch('data/curriculum.json').then((r) => r.json()), fetch('data/lessons.json').then((r) => r.json())]);
@@ -876,8 +960,11 @@ async function boot() {
   C.skills.forEach((s) => { SK[s.id] = s; });
   C.worlds.forEach((w) => { WORLD[w.n] = w; });
   if (S.run) R = S.run;
+  W3.want = want3D();
+  on('change', () => { if (W3.api) W3.api.refresh(); });
   window.addEventListener('hashchange', route);
   route();
+  if (W3.want) loadWorld();
   setSync(false);
   initCloud().finally(() => { if (!S.profile.name) onboarding(); });
   Promise.all([cap('sample'), cap('tts'), cap('dictation')]).then(([a, t, m]) => {
@@ -887,4 +974,3 @@ async function boot() {
   });
 }
 boot();
-}

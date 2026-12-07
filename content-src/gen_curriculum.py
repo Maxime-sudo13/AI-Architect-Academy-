@@ -197,6 +197,7 @@ BADGES = [
   ('boss1', 'Premier boss', 'Vaincre un premier Boss Battle.'),
   ('project1', 'Bâtisseur', 'Livrer un premier projet de la semaine.'),
   ('hours50', 'Cinquante heures', 'Cumuler 50 heures d’entraînement.'),
+  ('lab3', 'Laborantin', 'Réussir 3 stations des laboratoires 3D.'),
 ] + [(f'world{n}', f'Monde {n} conquis', f'Vaincre le Boss du Monde {n}.') for n in range(1, 10)]
 
 WORDS = [

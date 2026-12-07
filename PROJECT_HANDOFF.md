@@ -1,5 +1,7 @@
 # AI Architect Academy : dossier de transfert vers Claude Code
 
+> **Mise à jour du 7 décembre 2026, version 0.2.0 : l'académie en 3D.** Ce dossier décrit la version 0.1.0, transférée depuis Claude ; il reste la référence pour le moteur pédagogique et les contenus. Ce que la 0.2.0 change est résumé en section 10 et détaillé dans `docs/architecture-3d.md`. La version 0.1.0 est conservée dans Git (étiquette `v0.1.0`).
+
 **Date** : 7 décembre 2026. **Version** : 0.1.0, identique à l'artefact publié (version `1796643423-c9f7`).
 
 Ce dossier contient tout le travail réalisé dans Claude :
@@ -264,7 +266,7 @@ Le guide (`guide/source/guide.md`) couvre déjà l'essentiel des Mondes 4 à 9 :
 
 ### 4.3 Vision 3D (`docs/vision-3d.md`)
 
-Rien n'est commencé. Les recommandations figurent en section 9.
+Commencée en 0.2.0 : l'atrium (la Tour Atlas) et deux laboratoires (Monde 1 et Monde 6). Voir la section 10 et `docs/architecture-3d.md`.
 
 ---
 
@@ -349,3 +351,26 @@ npm run guide:build
 7. **Ajouter les éléments de la spécification initiale encore absents** (section 4.2), en priorité la difficulté adaptative et l'avatar évolutif, qui serviront aussi l'univers 3D.
 
 Le fichier `CLAUDE.md` résume les commandes et les règles à respecter pour que Claude Code reprenne le projet sans rien casser.
+
+---
+
+## 10. Version 0.2.0 : l'académie en 3D
+
+**Ce qui change** (le détail est dans `docs/architecture-3d.md`) :
+
+- **Le QG devient la Tour Atlas.** Neuf portails sur un escalier en spirale, reliés à la progression réelle :
+  - état de chaque monde, orbes de compétences, condition d'ouverture des mondes verrouillés ;
+  - rampe allumée jusqu'à ta position, couronne Atlas qui s'allume à chaque Boss vaincu.
+- **Deux laboratoires.** La salle des machines (Monde 1, 5 stations) et le labo neuronal (Monde 6, 3 stations, en aperçu tant que le monde est verrouillé). Une station réussie sans indice, avec au plus une erreur, allume la 4e preuve de maîtrise de sa compétence. La première réussite rapporte 30 XP, et le badge « Laborantin » récompense 3 stations.
+- **Le moteur est extrait** dans `app/js/core/` (modules ES) et couvert par 24 tests unitaires (`npm run test:unit`), avec ceux des labos. `app.js` est devenu un module.
+- **Schéma `S` v2.** Ajout de `S.labs` ; `migrate()` reprend les sauvegardes v1 sans perte, et « Restaurer » accepte v1 et v2. Les sections 2.4 et 5.11 sont donc à lire avec cette évolution.
+- **Repli complet en 2D.** Choix dans Profil, puis Affichage. Il s'active aussi automatiquement sans WebGL 2. En 2D, Three.js n'est pas téléchargé.
+- **Qualité 3D adaptative.** Haute, moyenne ou économe, avec une baisse automatique si les images par seconde chutent. La mémoire GPU est libérée en quittant un labo.
+- **Outillage.**
+  - `npm start` utilise `tools/serve.py`, sans cache et avec un type MIME correct pour les modules ;
+  - `npm test` enchaîne tout ;
+  - les tests de bout en bout couvrent l'atrium, deux stations complètes, l'aperçu du labo neuronal et le repli 2D.
+
+**Publication.** La 0.2.0 a été publiée le 7 décembre 2026 sur le même artefact Claude : version `1796650686-240c`, en privé comme avant. Les capacités sont inchangées. Les 18 fichiers modifiés ou nouveaux ont été vérifiés par empreinte après publication, et `data/lessons.json` est resté le même.
+
+Three.js vient de `cdn.jsdelivr.net/npm`, autorisé par les artefacts. Le chargement sous la politique de sécurité réelle de claude.ai reste à confirmer en ouvrant l'artefact. S'il échoue, l'application passe d'elle-même en 2D.

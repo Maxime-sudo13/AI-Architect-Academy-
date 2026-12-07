@@ -4,20 +4,53 @@
     "title": "AI Architect Academy",
     "slug": "045da7c1-bb85-410c-97a2-a27be365f110",
     "url": "https://claude.ai/artifact/1YGaMGr3fTzFWzsSHrEcDM",
-    "published_version": "1796643423-c9f7",
+    "published_version": "1796650686-240c",
     "runtime_contract": "0.2.103",
-    "files": ["index.html", "app.js", "data/curriculum.json", "data/lessons.json"],
-    "capabilities": { "db": {}, "user": {}, "sample": {}, "tts": {}, "dictation": {} },
+    "files": [
+      "index.html",
+      "app.js",
+      "data/curriculum.json",
+      "data/lessons.json",
+      "js/core/bus.js",
+      "js/core/engine.js",
+      "js/core/util.js",
+      "js/labs/index.js",
+      "js/labs/machines.js",
+      "js/labs/machines3d.js",
+      "js/labs/mlp.js",
+      "js/labs/neurones.js",
+      "js/labs/neurones3d.js",
+      "js/labs/scenario.js",
+      "js/world/atrium.js",
+      "js/world/gfx.js",
+      "js/world/kit.js",
+      "js/world/stage.js",
+      "js/world/world.js"
+    ],
+    "capabilities": {
+      "db": {},
+      "user": {},
+      "sample": {},
+      "tts": {},
+      "dictation": {}
+    },
     "db_paths": {
       "progress": "data/users/<uid>/progress",
       "generated_lesson": "data/users/<uid>/lesson-<skillId>"
-    }
+    },
+    "_note": "Version 0.2.0 (3D) publiée le 7 décembre 2026 ; data/lessons.json est resté celui de la 0.1.0 (inchangé). Three.js 0.187.0 vient de cdn.jsdelivr.net/npm (import map de index.html)."
   },
   "guide_page": {
     "title": "Devenir architecte IA",
     "slug": "be2b8e75-8c8a-4081-b993-d0c839e146b0",
     "url": "https://claude.ai/artifact/QV1szAcKpbDeHs1enJnEns",
-    "files": ["index.html", "img/augmentation.webp", "img/cnn-filtres.webp", "img/vit-patchs.webp", "img/diffusion.webp"],
+    "files": [
+      "index.html",
+      "img/augmentation.webp",
+      "img/cnn-filtres.webp",
+      "img/vit-patchs.webp",
+      "img/diffusion.webp"
+    ],
     "capabilities": {}
   },
   "guide_doc": {

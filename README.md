@@ -2,6 +2,9 @@
 
 *Learn. Build. Think. Architect.*
 
+**Interface en ligne : https://maxime-sudo13.github.io/AI-Architect-Academy-/**
+(sans le professeur IA local : pour Gemma 4 avec Ollama, lance l'académie sur ton ordinateur avec `npm start`).
+
 Ce dépôt réunit deux projets :
 
 - **L'application AI Architect Academy.** Neuf mondes, de l'informatique de base au métier d'architecte IA.

@@ -22,3 +22,5 @@ export const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀
 export const weekday = (s) => (parse(s).getDay() + 6) % 7; // lundi = 0
 export const mondayOf = (s) => addDays(s, -weekday(s));
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/** Icône de la bibliothèque SVG de index.html (#i-…). */
+export const ic = (id, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;

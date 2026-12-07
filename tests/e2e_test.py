@@ -107,6 +107,8 @@ with sync_playwright() as p:
     pg.click('#pcard [data-nav="1"]'); pg.wait_for_timeout(600)
     assert pg.evaluate('window.__aaa.W3.focus') == n0 + 1 and pg.inner_text('#pcard h2') != title0, 'le bouton suivant doit sélectionner le monde suivant'
     xp0 = pg.evaluate('window.__aaa.state().xp')
+    # Questions des stations : on choisit, puis on valide (le bouton Valider n'existe que si le scénario le demande).
+    validate = lambda: pg.evaluate("document.querySelector('.lab-station [data-val]')?.click()")
     # Station « registre binaire » : 4 cibles, sans indice ni erreur
     pg.goto(base + '#labo-1-m-binaire'); pg.wait_for_selector('.lab-station [data-b]', timeout=60000)
     assert pg.evaluate("!!document.querySelector('.lab.is3d')"), 'le labo devrait être en 3D'
@@ -120,7 +122,7 @@ with sync_playwright() as p:
     # Station « chemin d'un programme » : réponses dans le panneau, animations 3D réelles entre les étapes
     pg.goto(base + '#labo-1-m-chemin'); pg.wait_for_selector('.lab-station [data-c="ssd"]', timeout=30000)
     for ans in ['ssd', 'ram', 'cpu', 'ecran', 'ram', 'r16']:
-        pg.click(f'[data-c="{ans}"]')
+        pg.click(f'[data-c="{ans}"]'); validate()
         if ans != 'r16': pg.wait_for_selector('[data-nx]', timeout=20000); pg.click('[data-nx]')
     pg.wait_for_selector('.lab-res', timeout=20000); shot('18-lab-chemin')
     st = pg.evaluate('window.__aaa.state()')
@@ -131,9 +133,32 @@ with sync_playwright() as p:
     pg.goto(base + '#labo-6-n-deep'); pg.wait_for_selector('.lab-station [data-h="8"]', timeout=60000)
     assert pg.evaluate("!!document.querySelector('.lab-prev')"), 'bandeau d’aperçu attendu'
     pg.click('[data-h="8"]'); pg.click('[data-a="relu"]'); pg.click('[data-run]')
-    pg.wait_for_selector('.q2 [data-c="line"]', timeout=90000); shot('19-lab-neurones'); pg.click('.q2 [data-c="line"]')
+    pg.wait_for_selector('.q2 [data-c="line"]', timeout=90000); shot('19-lab-neurones'); pg.click('.q2 [data-c="line"]'); validate()
     pg.wait_for_selector('.lab-res', timeout=10000)
     assert 'n-deep' not in pg.evaluate('window.__aaa.state().labs'), 'un aperçu ne doit rien enregistrer'
+    # Atelier Python (Monde 2, en aperçu) : la station « variables » jouée de bout en bout. Après chaque bonne réponse,
+    # la trace est rejouée dans le panneau et dans la 3D. Le 1er rejeu va à son terme, les suivants sont passés.
+    pg.goto(base + '#labo-2-p-variables'); pg.wait_for_selector('.lab-station .pyl-code', timeout=60000)
+    assert pg.evaluate("!!document.querySelector('.lab.is3d') && !!window.__aaa.W3.api.lab"), 'atelier en 3D attendu'
+    for k, ans in enumerate(['77', 'True', 'TypeError', 'a']):
+        if k: pg.click('.lab-station [data-nx]')
+        pg.click(f'.lab-station [data-c="{ans}"]'); validate()
+        if k: pg.evaluate("document.querySelector('.lab-station [data-skip]:not([hidden])')?.click()")
+        pg.wait_for_selector('.lab-station [data-nx], .lab-res', timeout=30000)
+        if k == 0:
+            seen = pg.evaluate("[...document.querySelectorAll('.w3d-labels .pyl3')].map((e) => e.textContent)")
+            assert 'temperature77' in seen and 'seuil75' in seen, f'casiers 3D après la ligne 3 : {seen}'
+        if k == 2: shot('22-lab-atelier')
+    assert pg.evaluate("!!document.querySelector('.lab-res.ok') && !!document.querySelector('.lab-prev')"), 'station réussie, en aperçu'
+    assert 'p-variables' not in pg.evaluate('window.__aaa.state().labs'), 'un aperçu ne doit rien enregistrer'
+    assert '77' in pg.evaluate("document.querySelector('.lab-station .pyl-mem').textContent"), 'total = int(mesure) + correction vaut 77'
+    # Mémoire GPU : après des allers-retours dans l'atelier, l'atrium retrouve ses compteurs.
+    gpu = "(() => { const m = window.__aaa.W3.api.stage.renderer.info.memory; return [m.geometries, m.textures]; })()"
+    pg.goto(base + '#qg'); pg.wait_for_function('!window.__aaa.W3.api.lab', timeout=10000); pg.wait_for_timeout(600); m0 = pg.evaluate(gpu)
+    for _ in range(2):
+        pg.goto(base + '#labo-2-p-boucles'); pg.wait_for_selector('.lab-station [data-c="81"]', timeout=30000); pg.wait_for_timeout(400)
+        pg.goto(base + '#qg'); pg.wait_for_function('!window.__aaa.W3.api.lab', timeout=10000); pg.wait_for_timeout(600)
+    assert pg.evaluate(gpu) == m0, f'fuite de mémoire GPU : {m0} puis {pg.evaluate(gpu)}'
     pg.goto(base + '#profil'); pg.wait_for_timeout(500)
     assert pg.evaluate("document.body.classList.contains('w3d-dim')"), 'la 3D doit passer en toile de fond hors du QG'
     if mode == 'ai':
@@ -144,6 +169,9 @@ with sync_playwright() as p:
     # Desktop QG
     pg.set_viewport_size({'width': 1440, 'height': 900}); pg.goto(f'http://127.0.0.1:{port}/index.html#qg'); pg.wait_for_timeout(1500); shot('15-desktop-qg')
     pg.goto(base + '#labo-1-m-reseau'); pg.wait_for_selector('.lab-station [data-c]', timeout=30000); pg.wait_for_timeout(1500); shot('20-desktop-lab')
+    pg.goto(base + '#labo-2-p-fonctions'); pg.wait_for_selector('.lab-station [data-c="vide"]', timeout=30000)
+    pg.click('.lab-station [data-c="verifier > ecart"]'); validate(); pg.wait_for_selector('.lab-station [data-nx]', timeout=30000); pg.wait_for_timeout(600); shot('23-desktop-atelier')
+    assert pg.evaluate('window.__aaa.W3.api.lab.scene.children.length') > 0 and 'ecart' in pg.evaluate("document.querySelector('.lab-station .pyl-mem').textContent"), 'pile d’appels attendue'
     # ---- Repli 2D : même application, sans Three.js ----
     pg.evaluate("localStorage.setItem('aaa-gfx', JSON.stringify({ mode: '2d' }))")
     pg.goto(base + '#qg'); requests.clear(); pg.reload(); pg.wait_for_selector('.qg .wcard', timeout=20000)
@@ -151,6 +179,11 @@ with sync_playwright() as p:
     pg.goto(base + '#labo-1-m-portes'); pg.wait_for_selector('.lab-station [data-s="0"]', timeout=20000)
     assert pg.evaluate("!document.querySelector('.lab.is3d')"), 'labo en 2D attendu'
     pg.select_option('[data-s="0"]', 'OU'); pg.click('[data-test]'); pg.wait_for_selector('[data-nx]', timeout=5000); shot('21-lab-2d')
+    # Atelier Python en 2D : le rejeu se fait dans le panneau (ligne en cours, casiers, tour de boucle).
+    pg.goto(base + '#labo-2-p-boucles'); pg.wait_for_selector('.lab-station [data-c="81"]', timeout=20000)
+    assert pg.evaluate("!document.querySelector('.lab.is3d')"), 'atelier en 2D attendu'
+    pg.click('.lab-station [data-c="81"]'); validate(); pg.wait_for_selector('.lab-station [data-nx]', timeout=20000); shot('24-lab-atelier-2d')
+    assert pg.evaluate("document.querySelector('.lab-station .pyl-list .cur')?.textContent") == '81' and 'tour 2 / 5' in pg.inner_text('.lab-station .pyl-meta')
     assert not [r for r in requests if '/three@' in r], 'en 2D, Three.js ne doit pas être téléchargé'
     b.close()
 print('errors:', errors[:10])

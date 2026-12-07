@@ -10,9 +10,10 @@
 import { $, $$, esc } from '../core/util.js';
 import { ctx, recordLab, labOk, stationSuccess } from '../core/engine.js';
 import machines from './machines.js';
+import atelier from './atelier.js';
 import neurones from './neurones.js';
 
-export const LABS = Object.fromEntries([machines, neurones].map((l) => [l.world, l]));
+export const LABS = Object.fromEntries([machines, atelier, neurones].map((l) => [l.world, l]));
 export const labOf = (n) => LABS[n] || null;
 export function stationsFor(skillId) {
   const out = [];

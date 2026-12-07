@@ -11,13 +11,20 @@ Ce document explique les choix de la version 3D, son organisation et la façon d
   - Un portail verrouillé affiche sa condition d'ouverture (« Bats le Boss du Monde 2 »).
   - Archi accompagne l'apprenant devant le portail sélectionné.
   - Les panneaux du QG (aujourd'hui, missions, quiz éclair, mot du jour, usine, professeur IA) flottent autour de la tour.
-- **Deux laboratoires où la 3D sert à apprendre.** Chaque station entraîne une compétence dans un autre contexte. La réussir sans indice, avec au plus une erreur, allume la 4e preuve de maîtrise (« Réutilisée plus tard ou ailleurs »).
+- **Trois laboratoires où la 3D sert à apprendre.** Chaque station entraîne une compétence dans un autre contexte. La réussir sans indice, avec au plus une erreur, allume la 4e preuve de maîtrise (« Réutilisée plus tard ou ailleurs »).
   - **La salle des machines (Monde 1)**, 5 stations :
     - le chemin d'un programme (SSD → RAM → CPU → écran, puis dimensionner la RAM et voir le swap) : `cs-ordi` ;
     - le registre binaire (allumer des bits pour coder 13, 90, la lettre « C », 255) : `cs-binaire` ;
     - les portes logiques (câbler alarme, tapis et robot, puis tester la table de vérité) : `cs-logique` ;
     - le réseau de l'usine (adresse IP, DNS, passerelle, ports, avec des paquets qui circulent) : `cs-reseau` ;
     - client et serveur (piloter l'API avec GET, POST, DELETE, lire les codes de réponse) : `cs-web`.
+  - **L'atelier Python (Monde 2)**, 4 stations. On prédit l'état d'un programme court de l'usine (valeur d'une variable après N lignes, sortie affichée, nombre de tours), puis l'exécution est rejouée pas à pas, dans le panneau et dans la scène :
+    - les casiers de la mémoire (affectation, une variable ne se recalcule pas seule, erreur de type « texte + entier », conversion avec `int()`) : `py-variables` ;
+    - l'aiguillage des alertes (`if` / `elif` / `else` sur trois mesures de vibration, comparaison stricte, nombre de conditions testées) : `py-conditions` ;
+    - le tapis des mesures (`for` sur une liste, compteur d'alertes, nombre de tours, `print` hors de la boucle, puis une boucle `while`) : `py-boucles` ;
+    - la pile d'appels (cadres posés puis retirés, variable locale, valeur renvoyée par `return`) : `py-fonctions`.
+
+    Les variables sont des casiers dont la couleur dit le type (entier, décimal, texte, booléen, fonction). La liste défile sur un tapis roulant, sous un portique qui compte les tours. Chaque appel pose une étagère (un cadre) sur la pile d'appels. Un écran montre ce que `print` affiche, et l'étiquette du haut, la ligne en cours et le résultat de chaque condition.
   - **Le labo neuronal (Monde 6)**, 3 stations :
     - régler un neurone à la main : `dl-neurone` ;
     - trouver un pas d'apprentissage qui converge : `dl-entrainement` ;
@@ -68,6 +75,25 @@ Comme le recommandait le handoff, le moteur pédagogique a été extrait de `app
 
 Les réglages graphiques (mode 3D ou 2D, qualité) sont propres à l'appareil. Ils vivent dans la clé locale `aaa-gfx`, hors de `S` : un téléphone et un ordinateur n'ont pas les mêmes moyens.
 
+### 2.5 L'atelier Python : des traces calculées en JavaScript
+
+L'atelier ne lance pas Python : il rejoue des programmes prédéfinis dont la trace est calculée par un petit interpréteur JavaScript (`js/labs/pytrace.js`). Pyodide reste réservé au Code Lab.
+
+**Pourquoi :**
+- la trace est instantanée, sans télécharger les 10 Mo de Pyodide ;
+- elle est déterministe et testable sous Node : les tests comparent les sorties de chaque programme à celles de CPython, et vérifient que chaque bonne réponse est celle de la trace, et aucune autre ;
+- elle décrit chaque étape (ligne, nature, état complet après l'étape), ce qu'un vrai interpréteur ne donne pas simplement.
+
+**Le sous-ensemble.** Entiers, décimaux (distingués de JavaScript : `19 / 1` vaut `19.0`), textes, booléens, `None`, listes ; opérateurs, comparaisons enchaînées, `if` / `elif` / `else`, `while`, `for`, `def` / `return`, `print`, f-strings simples et quelques fonctions natives. Les erreurs Python (`TypeError`, `NameError`…) terminent la trace avec leur message exact. Une boucle sans fin est coupée après 1 500 étapes. La portée est simplifiée : une fonction lit ses variables locales, puis les globales.
+
+**Le rejeu.** Une station de l'atelier est une suite de questions (`scenario`). Après la bonne réponse, le « traceur » du panneau rejoue les étapes de la trace : il surligne la ligne, met à jour la mémoire, la sortie et le compteur de tours, et pilote la vue 3D (`load`, `snap`, `step`, `flush`, `reset`). Il sert de vue au scénario : la station marche donc à l'identique sans 3D. Le bouton « Passer l'animation » termine le rejeu, « Revoir l'exécution » le relance.
+
+**Robustesse de la 3D.**
+- Les animations avancent au temps réel écoulé : sur un appareil lent, un jeton met le même temps à voler, avec moins d'images.
+- Si la scène ne reçoit plus d'images (onglet en arrière-plan), l'état est posé sans animation.
+- Une étape dépassée (délai de garde de 3 s, ou nouvelle étape) s'arrête sans plus toucher à la scène.
+- `snap(k)` pose toujours l'état exact de l'étape k : l'animation n'est qu'une transition.
+
 ## 3. Organisation du code
 
 ```
@@ -86,6 +112,9 @@ app/
   js/labs/scenario.js   aide commune : questions à choix, réponse dans le panneau ou dans la 3D
   js/labs/machines.js   labo du Monde 1 : logique et commandes des 5 stations
   js/labs/machines3d.js labo du Monde 1 : scène 3D (4 maquettes)
+  js/labs/pytrace.js    petit interpréteur Python (sous-ensemble) : trace d'exécution pas à pas
+  js/labs/atelier.js    labo du Monde 2 : programmes, stations, rejeu dans le panneau, styles du labo
+  js/labs/atelier3d.js  labo du Monde 2 : casiers, pile d'appels, tapis roulant, écran de sortie
   js/labs/mlp.js        petit réseau de neurones en JavaScript (rétropropagation, données)
   js/labs/neurones.js   labo du Monde 6 : logique, commandes, carte 2D, courbe de perte
   js/labs/neurones3d.js labo du Monde 6 : table holographique et schéma du réseau
@@ -134,15 +163,18 @@ tools/serve.py          serveur de développement sans cache (npm start)
    - Ajoute-le à la liste de `js/labs/index.js`.
    - La route `#labo-<monde>`, le bouton sur le portail, le panneau de la page du monde et la mission du QG suivent automatiquement.
 4. **Les tests.** Ajoute un test dans `tests/unit/labs.test.mjs` : vérifie que la mission est faisable, et que les mauvais réglages échouent.
+5. **Une station de l'atelier Python.** Ajoute le programme dans `PROGRAMS` (`js/labs/atelier.js`), puis une station dans `STATIONS`.
+   - Chaque étape décrit `prog`, `q`, `until(trace)` (fin du rejeu), `probe(trace, i)` (ce qu'on observe), `choices` et `answer`. L'identifiant d'un choix est la valeur qu'il annonce, sous la forme que renvoie `probe`. Des repères tout faits sont dans `pytrace.js` (`afterLine`, `atCall`, `endOfTurn`, `loopDone`, `valueOf`, `output`…).
+   - Les tests existants vérifient alors seuls que la bonne réponse est celle de la trace, que les autres ne le sont pas, et que chaque mauvais choix a son explication. Ajoute la sortie attendue du programme, relevée avec CPython, au test « les programmes donnent les mêmes résultats que Python ».
 
 ## 5. Limites connues et suite proposée
 
-- **Deux labos sur neuf.** Les autres portails mènent à la page du monde. Candidats naturels, dans l'ordre d'utilité :
-  - Monde 2 : visualiser l'exécution d'un programme Python (variables en boîtes, boucles) ;
+- **Trois labos sur neuf.** Les autres portails mènent à la page du monde. Candidats naturels, dans l'ordre d'utilité :
   - Monde 7 : laboratoire RAG, avec la recherche par similarité dans un espace de vecteurs ;
   - Monde 8 : infrastructure cloud, avec montée en charge et pannes ;
   - Monde 5 : surapprentissage et validation croisée.
 - **Le Monde 6 en aperçu.** Le labo neuronal ne compte pour la maîtrise qu'une fois le Monde 6 ouvert, ce qui demande des mois. En attendant, il sert de vitrine et de motivation.
+- **L'atelier Python, un sous-ensemble.** Ni dictionnaires, ni classes, ni fichiers : les stations `py-listes`, `py-dicts` ou `py-erreurs` demanderaient d'étendre `pytrace.js` (et ses tests). Sur téléphone, en mode aperçu, la bande 3D est basse : les casiers restent lisibles, mais le panneau réductible (▾) laisse mieux voir la scène.
 - **Une seule mise en lumière.** La fête d'un module mis en service se limite à l'anneau de la couronne et à un message. Une cinématique plus riche viendrait naturellement.
 - **Tests visuels.** Les tests de bout en bout tournent avec un rendu logiciel (SwiftShader) : ils vérifient la logique et l'absence d'erreur, pas le rendu. Les captures sont enregistrées dans `tests/output/` pour une relecture humaine.
 - **Héritage de la 0.1.0.** Les limites listées dans `PROJECT_HANDOFF.md`, section 5, restent valables : 71 leçons à rédiger, synchronisation sans fusion, et le reste.

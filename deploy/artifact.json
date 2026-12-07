@@ -1,0 +1,28 @@
+{
+  "_note": "Identifiants des artefacts Claude existants et déclaration de capacités. Aucun secret : ces liens ne s'ouvrent qu'avec le compte propriétaire, sauf partage explicite.",
+  "academy": {
+    "title": "AI Architect Academy",
+    "slug": "045da7c1-bb85-410c-97a2-a27be365f110",
+    "url": "https://claude.ai/artifact/1YGaMGr3fTzFWzsSHrEcDM",
+    "published_version": "1796643423-c9f7",
+    "runtime_contract": "0.2.103",
+    "files": ["index.html", "app.js", "data/curriculum.json", "data/lessons.json"],
+    "capabilities": { "db": {}, "user": {}, "sample": {}, "tts": {}, "dictation": {} },
+    "db_paths": {
+      "progress": "data/users/<uid>/progress",
+      "generated_lesson": "data/users/<uid>/lesson-<skillId>"
+    }
+  },
+  "guide_page": {
+    "title": "Devenir architecte IA",
+    "slug": "be2b8e75-8c8a-4081-b993-d0c839e146b0",
+    "url": "https://claude.ai/artifact/QV1szAcKpbDeHs1enJnEns",
+    "files": ["index.html", "img/augmentation.webp", "img/cnn-filtres.webp", "img/vit-patchs.webp", "img/diffusion.webp"],
+    "capabilities": {}
+  },
+  "guide_doc": {
+    "title": "Devenir architecte IA — le guide complet (Claude Docs, document éditable maître)",
+    "doc_id": "19ddd9b8-2858-4985-b16e-c85cfd45f38c",
+    "url": "https://claude.ai/artifact/4CG1qnjNLD5wnXwDActUNw"
+  }
+}

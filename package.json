@@ -1,0 +1,29 @@
+{
+  "name": "ai-architect-academy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI Architect Academy : application d'apprentissage gamifiée pour devenir architecte IA, et guide illustré « Devenir architecte IA ».",
+  "scripts": {
+    "start": "python3 -m http.server 8000 --directory app",
+    "content:build": "python3 content-src/gen_curriculum.py && python3 content-src/gen_lessons.py && python3 tools/check_lessons.py",
+    "content:check": "python3 tools/check_lessons.py",
+    "test:e2e": "python3 tests/e2e_test.py offline && python3 tests/e2e_test.py ai",
+    "guide:build": "python3 guide/build/extract_tex.py && node guide/build/render.mjs && python3 guide/build/build.py",
+    "guide:check": "python3 guide/build/check.py check",
+    "guide:images": "python3 guide/source/images/make_images.py && python3 guide/build/convert_images.py"
+  },
+  "devDependencies": {
+    "@fontsource/chakra-petch": "5.1.0",
+    "@fontsource/inter": "5.1.0",
+    "@fontsource/jetbrains-mono": "5.1.0",
+    "@fontsource/libre-caslon-text": "5.1.0",
+    "esbuild": "0.24.0",
+    "katex": "0.16.11",
+    "pyodide": "0.26.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

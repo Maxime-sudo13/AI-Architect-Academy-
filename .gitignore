@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+tests/output/
+guide/build/out/
+guide/build/tmp/
+.env
+.env.*

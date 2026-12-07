@@ -1,0 +1,9 @@
+# Outils de développement uniquement : l'application elle-même n'a besoin d'aucune dépendance Python.
+playwright==1.63.0        # tests de bout en bout (puis : python3 -m playwright install chromium)
+beautifulsoup4==4.15.0    # construction de la page du guide (guide/build/build.py)
+pillow==13.0.0.post1      # conversion des photos en WebP, captures
+# Régénération des 4 photos pédagogiques du guide (guide/source/images/make_images.py) :
+numpy==2.5.3
+scipy==1.18.1
+matplotlib==3.11.2
+scikit-image==0.26.0

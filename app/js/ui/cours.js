@@ -1,6 +1,6 @@
 /* Le cours d'abord, les questions ensuite.
    - mountCourse() : un chapitre, partie par partie, avec lecture audio, puis « En bref » (trois niveaux) ;
-   - renderManuel() : le manuel complet, organisé par étape et par chapitre (le support de cours) ;
+   - renderManuel() : le manuel complet, organisé par monde et par chapitre (le support de cours) ;
    - openSection() : une partie précise dans une fenêtre, pour revoir le cours depuis un exercice.
    Le texte des cours est du Markdown simple (js/core/md.js), écrit dans content-src/cours/. */
 import { $, $$, esc, ic } from '../core/util.js';
@@ -109,10 +109,10 @@ export function bindSectionModal(root, s, close) {
 export function renderManuel(el, arg, deps) {
   const { C, WORLD, SK } = deps;
   if (!arg || !SK[arg]) {
-    el.innerHTML = `<div class="stage" style="--c:var(--cyan);max-width:900px"><div class="kicker">${ic('book')}Le manuel de l’académie</div><h1 style="font-size:clamp(26px,4vw,34px);margin-bottom:8px">Tous les cours, étape par étape</h1>
+    el.innerHTML = `<div class="stage" style="--c:var(--cyan);max-width:900px"><div class="kicker">${ic('book')}Le manuel de l’académie</div><h1 style="font-size:clamp(26px,4vw,34px);margin-bottom:8px">Tous les cours, monde par monde</h1>
       <p class="muted" style="margin:0 0 16px">Chaque chapitre correspond à une compétence du parcours. Tu peux relire un cours quand tu veux, l’écouter, ou t’en servir de fiche pendant les exercices.</p>
       ${C.worlds.map((w) => { const written = w.skills.filter((id) => deps.lessons(id) && (deps.lessons(id).l || []).length).length;
-        return `<section class="panel neon" style="--c:${w.color};margin-bottom:14px"><div class="kicker">${esc(w.etapes)} · Monde ${w.n}</div><h2 style="font-size:21px;margin-bottom:8px">${esc(w.name)}</h2>
+        return `<section class="panel neon" style="--c:${w.color};margin-bottom:14px"><div class="kicker">Monde ${w.n} · ${esc(w.tag)}</div><h2 style="font-size:21px;margin-bottom:8px">${esc(w.name)}</h2>
         <p class="small muted" style="margin:0 0 10px">${written ? `${written} chapitre${written > 1 ? 's' : ''} rédigé${written > 1 ? 's' : ''} sur ${w.skills.length}.` : 'Chapitres en préparation : le professeur IA peut rédiger chaque leçon à la demande.'}</p>
         <ol class="toc">${w.skills.map((id) => { const l = deps.lessons(id), ok = l && (l.l || []).length; return `<li><a href="#manuel-${id}">${esc(SK[id].t)}</a>${ok ? `<span class="small muted"> · ${l.l.length} parties${l.duree ? `, ${l.duree} min` : ''}</span>` : '<span class="small muted"> · à venir</span>'}</li>`; }).join('')}</ol></section>`; }).join('')}</div>`;
     return () => {};
@@ -120,11 +120,11 @@ export function renderManuel(el, arg, deps) {
   const sk = SK[arg], w = WORLD[sk.w], les = deps.lessons(arg), secs = les ? (les.l || []) : [];
   const ids = w.skills, i = ids.indexOf(arg), next = ids[i + 1];
   el.innerHTML = `<div class="stage" style="--c:${w.color};max-width:900px"><a href="#manuel" class="small">← Le manuel</a>
-    <div class="kicker" style="margin-top:10px">${esc(w.etapes)} · Monde ${w.n} · ${esc(w.name)} · chapitre ${i + 1}</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(sk.t)}</h1>
+    <div class="kicker" style="margin-top:10px">Monde ${w.n} · ${esc(w.name)} · chapitre ${i + 1}</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(sk.t)}</h1>
     <p class="muted" style="margin:6px 0 10px">${esc(sk.d)}</p>${secs.length ? audioBar() : ''}
     ${secs.length ? `<nav class="toc-inline">${secs.map((s) => `<a href="#manuel-${arg}" data-goto="${esc(s.id)}">${esc(s.h)}</a>`).join('')}</nav><article class="course panel">${secs.map((s) => sectionHTML(s, true)).join('')}</article>`
       : `<div class="panel"><p>Ce chapitre n’est pas encore rédigé.${les ? ' Voici l’essentiel :' : ''}</p>${les ? `<p>${esc(les.s)}</p><p>${esc(les.t)}</p><p>${esc(les.p)}</p>` : ''}</div>`}
-    <div class="row" style="margin-top:16px">${deps.available(arg) ? `<a class="btn solid" href="#mission-${arg}">${ic('play')}S’entraîner sur ce chapitre</a>` : `<span class="small muted">${ic('lock')} Exercices disponibles quand l’étape et les prérequis seront validés.</span>`}${next ? `<a class="btn ghost" href="#manuel-${next}">Chapitre suivant →</a>` : ''}</div></div>`;
+    <div class="row" style="margin-top:16px">${deps.available(arg) ? `<a class="btn solid" href="#mission-${arg}">${ic('play')}S’entraîner sur ce chapitre</a>` : `<span class="small muted">${ic('lock')} Exercices disponibles quand ce monde sera ouvert et le chapitre précédent validé.</span>`}${next ? `<a class="btn ghost" href="#manuel-${next}">Chapitre suivant →</a>` : ''}</div></div>`;
   bindTry(el, deps.onTry);
   $$('[data-goto]', el).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const t = $(`#sec-${CSS.escape(a.dataset.goto)}`, el); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   return bindAudio(el, () => secs.map((x) => `${x.h}. ${mdText(x.md)}`));

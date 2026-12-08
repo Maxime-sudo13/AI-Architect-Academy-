@@ -7,7 +7,7 @@
 
 Ce dépôt réunit deux projets :
 
-- **L'application AI Architect Academy.** Un seul chemin en 12 étapes et 9 mondes, de l'informatique de base au métier d'architecte IA.
+- **L'application AI Architect Academy.** Un seul chemin à travers 9 mondes, de l'informatique de base au métier d'architecte IA.
   - **Un vrai cours pour chaque chapitre** (84 chapitres) : expliqué simplement, avec des exemples de l'usine Atlas, du code à essayer et un peu d'humour. On peut l'**écouter** à voix haute.
   - **D'abord le cours, ensuite les questions** : 627 exercices qui portent uniquement sur le cours, chacun relié à la partie qui l'explique. On choisit sa réponse, puis on la **valide**.
   - Un **défi**, une **explication avec tes mots**, une **répétition espacée** et une maîtrise prouvée par 4 preuves.

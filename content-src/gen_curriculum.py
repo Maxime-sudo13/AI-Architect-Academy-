@@ -1,43 +1,43 @@
-"""Generates data/curriculum.json: worlds, skills (with prerequisites), roadmap, week, projects, badges, words."""
+"""Génère app/data/curriculum.json : les 9 mondes (et leurs projets), les compétences dans l'ordre du chemin, la semaine type, les badges et les mots techniques."""
 import json, os
 from projets import PROJETS
 
 G = 'https://claude.ai/artifact/QV1szAcKpbDeHs1enJnEns'  # the illustrated guide published earlier
 
 WORLDS = [
-  dict(n=1, name='Computer Science', tag='Fondations', color='#22d3ee', etapes='Étape 1',
+  dict(n=1, name='Computer Science', tag='Fondations', color='#22d3ee',
        desc="Comprendre l'ordinateur, les données, le terminal, les réseaux et la logique.",
        guide=[[1, "Le métier d'architecte IA"]],
        factory=['Salle des machines', "Cartographier les ordinateurs, le réseau et les capteurs de l'usine Atlas."]),
-  dict(n=2, name='Python Developer', tag='Programmation', color='#3b82f6', etapes='Étapes 2 et 3',
+  dict(n=2, name='Python Developer', tag='Programmation', color='#3b82f6',
        desc='Écrire des programmes Python propres : données, fonctions, fichiers, erreurs, objets.',
        guide=[[24, 'Ressources sélectionnées']],
        factory=['Le lecteur de capteurs', 'Un programme Python qui lit les journaux des capteurs et repère les valeurs anormales.']),
-  dict(n=3, name='Software Engineering', tag='Ingénierie logicielle', color='#a855f7', etapes='Étape 4',
+  dict(n=3, name='Software Engineering', tag='Ingénierie logicielle', color='#a855f7',
        desc='Git, API, HTTP, JSON, SQL, tests, Docker : construire du logiciel fiable.',
        guide=[[20, 'MLOps : de l’expérimentation à la production']],
        factory=['Le registre de production', 'Une API et une base de données qui enregistrent chaque pièce produite.']),
-  dict(n=4, name='Mathematics & Data', tag='Fondations scientifiques', color='#22c55e', etapes='Étape 5',
+  dict(n=4, name='Mathematics & Data', tag='Fondations scientifiques', color='#22c55e',
        desc='Vecteurs, dérivées, probabilités, statistiques, NumPy, Pandas et préparation des données.',
        guide=[[3, 'Les maths utiles, sans douleur']],
        factory=['Le tableau de bord qualité', 'Analyser les défauts de production et trouver leurs causes.']),
-  dict(n=5, name='Machine Learning', tag='Intelligence artificielle', color='#f59e0b', etapes='Étape 6',
+  dict(n=5, name='Machine Learning', tag='Intelligence artificielle', color='#f59e0b',
        desc='Apprentissage supervisé et non supervisé, validation, métriques, surapprentissage.',
        guide=[[4, 'Le machine learning en 10 idées'], [14, 'Graphes, tabulaire, séries temporelles']],
        factory=['Le prédicteur de pannes', 'Un modèle qui prédit les pannes machine à partir des capteurs.']),
-  dict(n=6, name='Deep Learning & LLM', tag='IA avancée', color='#ec4899', etapes='Étapes 7 et 8',
+  dict(n=6, name='Deep Learning & LLM', tag='IA avancée', color='#ec4899',
        desc='Réseaux de neurones, PyTorch, CNN, Transformers, tokens, embeddings, LLM et inférence.',
        guide=[[5, 'Le neurone et les réseaux'], [8, 'Les réseaux convolutifs'], [10, 'L’attention et le Transformer'], [11, 'Anatomie d’un LLM']],
        factory=['L’œil de l’usine', 'Une vision par ordinateur qui détecte les pièces défectueuses sur la ligne.']),
-  dict(n=7, name='AI Engineering', tag='Construction de systèmes IA', color='#a3e635', etapes='Étape 9',
+  dict(n=7, name='AI Engineering', tag='Construction de systèmes IA', color='#a3e635',
        desc='RAG, bases vectorielles, agents, function calling, MCP, évaluation et garde-fous.',
        guide=[[19, 'Prompts, RAG et agents'], [16, 'Adapter un modèle existant']],
        factory=['L’agent superviseur', 'Un agent qui lit les alertes, consulte la documentation et propose une action.']),
-  dict(n=8, name='AI Architecture & MLOps', tag='Architecture', color='#f87171', etapes='Étapes 10 et 11',
+  dict(n=8, name='AI Architecture & MLOps', tag='Architecture', color='#f87171',
        desc='Cloud, microservices, Kubernetes, CI/CD, monitoring, scalabilité, coûts, sécurité, gouvernance.',
        guide=[[17, 'Rendre un modèle rapide et économe'], [20, 'MLOps'], [21, 'IA responsable et réglementation']],
        factory=['La tour de contrôle', 'Déployer, surveiller et maîtriser les coûts de tous les modèles de l’usine.']),
-  dict(n=9, name='Architect’s Lab', tag='Objectif final', color='#facc15', etapes='Étape 12',
+  dict(n=9, name='Architect’s Lab', tag='Objectif final', color='#facc15',
        desc='Études de cas, conception de systèmes complets, robotique industrielle et soutenance.',
        guide=[[18, 'La méthode de l’architecte'], [22, 'Cinq études de cas'], [23, '12 projets pour ton portfolio']],
        factory=['L’usine autonome', 'Relier vision, décision, robot et supervision dans une architecture complète.']),
@@ -140,24 +140,8 @@ SKILLS = [
   ('lab-soutenance', 9, 'Soutenance', 'Présenter et défendre ses choix devant un jury.', ['lab-projet']),
 ]
 
-# Feuille de route en 12 étapes (et non en mois : on avance à la maîtrise, pas au calendrier).
-ETAPES = [
-  (1, 'Informatique et logique', 'Comprendre l’ordinateur, le terminal et les bases de la programmation.', 1),
-  (2, 'Python I', 'Variables, conditions, boucles et fonctions.', 2),
-  (3, 'Python II', 'Structures de données, objets, fichiers et modules.', 2),
-  (4, 'Développement logiciel', 'Git, API, HTTP, JSON, SQL et tests.', 3),
-  (5, 'Mathématiques et data', 'Statistiques, probabilités et manipulation de données.', 4),
-  (6, 'Machine learning', 'Algorithmes, entraînement et évaluation.', 5),
-  (7, 'Deep learning', 'Réseaux de neurones et PyTorch.', 6),
-  (8, 'LLM et Transformers', 'Modèles de langage, tokens, embeddings et inférence.', 6),
-  (9, 'AI engineering', 'RAG, agents, outils et orchestration.', 7),
-  (10, 'Cloud et MLOps', 'Déploiement, Docker, monitoring et automatisation.', 8),
-  (11, 'Architecture IA', 'Sécurité, scalabilité, coûts et conception système.', 8),
-  (12, 'Architect’s Lab', 'Projet complet, documentation, arbitrages et soutenance.', 9),
-]
-
 WEEK = ['Nouvelles notions', 'Suite du chapitre', 'Exercices et pratique', 'Approfondissement',
-        'Révision et défis', 'Boss ou projet de l’étape', 'Repos ou révision facultative']
+        'Révision et défis', 'Boss ou projet du monde', 'Repos ou révision facultative']
 
 BADGES = [
   ('first', 'Premier pas', 'Terminer sa première session.'),
@@ -170,7 +154,7 @@ BADGES = [
   ('challenge5', 'Sans filet', 'Relever 5 défis.'),
   ('master10', 'Dix sur dix', 'Maîtriser 10 compétences.'),
   ('boss1', 'Premier boss', 'Vaincre un premier Boss Battle.'),
-  ('project1', 'Bâtisseur', 'Livrer un premier projet d’étape.'),
+  ('project1', 'Bâtisseur', 'Livrer un premier projet.'),
   ('hours50', 'Cinquante heures', 'Cumuler 50 heures d’entraînement.'),
   ('lab3', 'Laborantin', 'Réussir 3 stations des laboratoires 3D.'),
 ] + [(f'world{n}', f'Monde {n} conquis', f'Vaincre le Boss du Monde {n}.') for n in range(1, 10)]
@@ -230,7 +214,7 @@ for i, w, t, d, p in SKILLS:
 worlds = []
 for W in WORLDS:
     pj = PROJETS[W['n']]
-    worlds.append(dict(n=W['n'], name=W['name'], tag=W['tag'], color=W['color'], etapes=W['etapes'], desc=W['desc'],
+    worlds.append(dict(n=W['n'], name=W['name'], tag=W['tag'], color=W['color'], desc=W['desc'],
                        guide=[dict(ch=c, t=t, url=f'{G}#ch-{c}') for c, t in W['guide']],
                        factory=dict(name=W['factory'][0], desc=W['factory'][1]),
                        project=dict(title=pj['title'], desc=pj['desc'], why=pj['why'],
@@ -238,7 +222,6 @@ for W in WORLDS:
                                     deliverables=pj['deliverables'], alt=pj.get('alt')),
                        skills=[s['id'] for s in skills if s['w'] == W['n']]))
 out = dict(version=1, guide=G, worlds=worlds, skills=skills,
-           etapes=[dict(n=n, t=t, d=d, w=w) for n, t, d, w in ETAPES],
            week=WEEK, badges=[dict(id=i, t=t, d=d) for i, t, d in BADGES],
            words=[dict(en=e, fr=f, d=d) for e, f, d in WORDS])
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'data')

@@ -59,6 +59,7 @@ with sync_playwright() as p:
     shot = lambda n: pg.screenshot(path=str(OUT / f'{mode}-{n}.png'))
     # Onboarding
     pg.fill('#oname', 'Max'); shot('01-onboarding'); pg.click('#ogo'); pg.wait_for_timeout(400); shot('02-qg')
+    assert 'tape' not in pg.inner_text('#pcard .kicker'), 'un seul repère : « Monde N », sans numéro d’étape'
     pg.screenshot(path=str(OUT / f'{mode}-02-qg-full.png'), full_page=True)
     # Daily session
     pg.goto(f'http://127.0.0.1:{port}/index.html#entrainement'); pg.wait_for_timeout(500); shot('03-memory')
@@ -102,6 +103,9 @@ with sync_playwright() as p:
         if h == 'projet-1':
             assert pg.locator('.pj-steps > li').count() >= 5 and pg.locator('[data-d]').count() >= 3, 'projet guidé pas à pas, avec ses livrables'
         if h == 'prof': assert pg.is_visible('#dq'), 'le Prof IA s’ouvre dans le panneau latéral'
+        if h == 'profil':
+            assert pg.locator('details.fold').count() == 7 and pg.is_visible('.prof-top') and not pg.is_visible('#pname'), 'profil : l’essentiel visible, le reste replié'
+            pg.click('details[data-fold="reglages"] > summary'); assert pg.is_visible('#pname'), 'la carte Réglages se déplie'
         if h == 'codelab': assert pg.is_visible('#src') and pg.is_visible('#run'), 'le Code Lab s’ouvre dans le panneau latéral'
     # Code Lab: run Python for real
     pg.click('#run'); pg.wait_for_selector('#out:not(:has-text("Chargement"))', timeout=90000); pg.wait_for_timeout(500)

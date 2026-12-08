@@ -1,7 +1,7 @@
 /* Le parcours : un seul chemin, du premier cours au dernier projet.
    - nextAction() dit ce qu'il faut faire maintenant (le bouton « Continuer ») ;
    - pathHTML(n) affiche les étapes d'un monde : chaque compétence (cours, exercices, défi, explication,
-     réutilisation), son éventuelle station de labo, puis le Boss et le projet de l'étape.
+     réutilisation), son éventuelle station de labo, puis le Boss et le projet du monde.
    Tout est calculé à partir de la progression réelle (moteur), rien n'est stocké en plus. */
 import { esc, ic, today } from '../core/util.js';
 import { ctx, stateOf, validated, available, worldOpen, conquered, bossReady, worldProgress, dueList, nextSkill, currentWorld, labOk, ST } from '../core/engine.js';
@@ -14,7 +14,7 @@ export function skillStatus(id) {
   const S = ctx().S, s = S.skills[id];
   if (!available(id)) {
     const SK = ctx().SK, miss = SK[id].pre.filter((p) => !validated(p)).map((p) => SK[p].t);
-    return { step: 'lock', text: worldOpen(SK[id].w) ? `Après : ${miss.join(', ')}` : 'Étape verrouillée' };
+    return { step: 'lock', text: worldOpen(SK[id].w) ? `Après : ${miss.join(', ')}` : 'Monde verrouillé' };
   }
   if (!s) return { step: 'cours', text: 'Commencer par le cours' };
   if (!validated(id)) return { step: 'exos', text: `Exercices réussis : ${Math.round((s.score || 0) * 100)} %, objectif 80 %` };
@@ -33,11 +33,11 @@ export function nextAction() {
     return { label: 'Reprendre ma session', sub: `${STEP_LABEL[run.steps[run.si]] || ''}${run.skill && SK[run.skill] ? ` · ${SK[run.skill].t}` : ''}`, href, icon: 'play' };
   }
   const n = currentWorld(), due = dueList().length, nx = nextSkill();
-  if (bossReady(n) && !conquered(n)) return { label: 'Affronter le Boss', sub: `L’examen de l’étape « ${WORLD[n].name} »`, href: `#boss-${n}`, icon: 'bolt', color: 'var(--pink)' };
+  if (bossReady(n) && !conquered(n)) return { label: 'Affronter le Boss', sub: `L’examen du Monde ${n} « ${WORLD[n].name} »`, href: `#boss-${n}`, icon: 'bolt', color: 'var(--pink)' };
   if (nx) return { label: 'Continuer', sub: `${due ? `${due} révision${due > 1 ? 's' : ''}, puis ` : ''}${S.skills[nx] ? 'reprendre' : 'découvrir'} « ${SK[nx].t} »`, href: '#entrainement', icon: 'play' };
   if (due) return { label: 'Réviser', sub: `${due} notion${due > 1 ? 's' : ''} à réactiver aujourd’hui`, href: '#revision', icon: 'refresh', color: 'var(--orange)' };
   const pj = S.projects[n];
-  if (!pj || !pj.done) return { label: 'Projet de l’étape', sub: WORLD[n].project.title, href: `#projet-${n}`, icon: 'factory', color: 'var(--yellow)' };
+  if (!pj || !pj.done) return { label: 'Projet du monde', sub: WORLD[n].project.title, href: `#projet-${n}`, icon: 'factory', color: 'var(--yellow)' };
   return { label: 'Tout est à jour', sub: 'Reviens demain : tes révisions t’attendront.', href: '#carte', icon: 'check' };
 }
 
@@ -65,7 +65,7 @@ export function pathHTML(n) {
   return `<ol class="path">
     ${due ? `<li class="pnode review"><a class="pnode-main" href="#revision" style="--c:var(--orange)"><span class="pnum">${ic('refresh')}</span><span class="ptxt"><b>Révisions du jour</b><small>${due} notion${due > 1 ? 's' : ''} à réactiver avant d’avancer</small></span></a></li>` : ''}
     ${w.skills.map((id, i) => skillRow(id, i, w.color)).join('')}
-    <li class="pnode boss ${won ? 'done' : boss ? 'ready' : 'locked'}"><a class="pnode-main" href="${boss || won ? `#boss-${n}` : `#monde-${n}`}" style="--c:var(--pink)"><span class="pnum">${won ? ic('trophy') : ic('bolt')}</span><span class="ptxt"><b>Boss de l’étape</b><small>${won ? `Vaincu avec ${S.boss[n].score} % · le monde suivant est ouvert` : boss ? 'Prêt : 10 questions sans aide, 80 % pour gagner' : `Valide d’abord les ${p.t} compétences (${p.v} / ${p.t})`}</small></span></a></li>
+    <li class="pnode boss ${won ? 'done' : boss ? 'ready' : 'locked'}"><a class="pnode-main" href="${boss || won ? `#boss-${n}` : `#monde-${n}`}" style="--c:var(--pink)"><span class="pnum">${won ? ic('trophy') : ic('bolt')}</span><span class="ptxt"><b>Boss du monde</b><small>${won ? `Vaincu avec ${S.boss[n].score} % · le monde suivant est ouvert` : boss ? 'Prêt : 10 questions sans aide, 80 % pour gagner' : `Valide d’abord les ${p.t} compétences (${p.v} / ${p.t})`}</small></span></a></li>
     <li class="pnode project ${pj.done ? 'done' : ''}"><a class="pnode-main" href="#projet-${n}" style="--c:var(--yellow)"><span class="pnum">${pj.done ? ic('check') : ic('factory')}</span><span class="ptxt"><b>Projet : ${esc(w.project.title)}</b><small>${pj.done ? `Livré le ${esc(pj.date)}` : open ? 'Un vrai livrable, guidé pas à pas' : 'Visible dès maintenant, à faire une fois l’étape ouverte'}</small></span></a></li>
   </ol>`;
 }

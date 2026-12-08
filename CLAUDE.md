@@ -1,6 +1,6 @@
 # AI Architect Academy : consignes pour Claude Code
 
-Application d'apprentissage gamifiée, en français, qui mène de zéro au métier d'architecte IA (9 mondes, 84 compétences, un seul chemin en 12 étapes). Depuis la version 0.2.0, elle a un univers 3D : la Tour Atlas (l'atrium) et trois laboratoires. Depuis la 0.3.0, chaque compétence a un vrai cours, suivi d'exercices qui portent sur ce cours, et le professeur IA tourne en local avec Ollama (Gemma 4). Le dépôt contient aussi le guide illustré « Devenir architecte IA ».
+Application d'apprentissage gamifiée, en français, qui mène de zéro au métier d'architecte IA (9 mondes, 84 compétences, un seul chemin). Depuis la version 0.2.0, elle a un univers 3D : la Tour Atlas (l'atrium) et trois laboratoires. Depuis la 0.3.0, chaque compétence a un vrai cours, suivi d'exercices qui portent sur ce cours, et le professeur IA tourne en local avec Ollama (Gemma 4). Le dépôt contient aussi le guide illustré « Devenir architecte IA ».
 
 Avant toute modification importante, lis :
 - `PROJECT_HANDOFF.md` : le moteur pédagogique, les contenus et l'historique (section 11 pour la 0.3.0) ;
@@ -23,7 +23,7 @@ Avant toute modification importante, lis :
 - `content-src/cours/<compétence>.md` : le cours, découpé en parties `## Titre {#id}`. Encadrés `:::retenir`, `:::astuce`, `:::attention`, `:::archi`, `:::exemple`, `:::usine`, `:::essaie` ; blocs ```` ```python ```` exécutables (bouton « Essayer »), ```` ```python fichier.py ```` ou ```` ```python numpy ```` pour un exemple non exécutable dans la page, ```` ```text ````, ```` ```sql ````.
 - `content-src/lecons/mondeN.py` : l'essentiel en trois niveaux, les exercices (avec `src=` : l'id de la partie du cours qui donne la réponse), le défi, l'explication et les cartes de révision. Aides : `qcm`, `vf`, `trou`, `assoc`, `ordre`, `code`.
 - `content-src/projets.py` : les 9 projets, pas à pas (mission, pourquoi, étapes, exemple, livrables).
-- `content-src/gen_curriculum.py` : mondes, compétences dans l'ordre du chemin, feuille de route en étapes, badges, mots.
+- `content-src/gen_curriculum.py` : mondes, compétences dans l'ordre du chemin, semaine type, badges, mots.
 
 ## Règles à respecter
 
@@ -59,12 +59,14 @@ Avant toute modification importante, lis :
    - D'abord le cours, puis les questions ; on choisit une réponse, puis on la valide.
    - Trois niveaux d'explication (simple, technique, professionnel).
    - Un indice avant la solution ; aucune pénalité pour une erreur ; une erreur renvoie vers la partie du cours qui explique.
-   - La progression récompense la maîtrise démontrée, pas le temps passé : la feuille de route compte en étapes, pas en mois.
+   - La progression récompense la maîtrise démontrée, pas le temps passé : le chemin se compte en mondes, jamais en mois ; un seul repère de numérotation, « Monde N » (pas de second numéro d'étape).
    - Un projet par monde, guidé pas à pas, qui ne réutilise que ce qui a été enseigné.
    - Une station de labo doit valider une compétence précise. Elle n'est réussie que sans indice et avec au plus une erreur (`stationSuccess`). Elle allume la 4e preuve de maîtrise seulement si la notion a été étudiée.
    - Une mission de labo doit être faisable, et les mauvais réglages doivent échouer : le vérifier par un test unitaire.
 8. **Interface.**
    - Un seul chemin : le QG montre « Ton parcours » et un bouton « Continuer ». Pas de chemins concurrents.
+   - Profil : l'essentiel visible (niveau, XP, série, maîtrise, monde en cours, sauvegarde), le reste dans des cartes dépliables (`fold()` dans `app.js`).
+   - Le point à côté du niveau dit où la progression est enregistrée : cyan (cet appareil), vert (compte Claude), gris (stockage bloqué) ; un clic l'explique.
    - Le professeur IA et le Code Lab s'ouvrent dans le panneau latéral (`js/ui/drawer.js`), là où ils servent : sessions, cours, labos, projets.
    - Thème sombre néon unique ; une couleur par monde, définie dans `curriculum.json`.
    - Polices Chakra Petch (interface), Inter (lecture), JetBrains Mono (code).

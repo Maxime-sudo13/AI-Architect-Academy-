@@ -30,28 +30,31 @@ const SHORT = ['', 'Salle machines', 'Capteurs', 'Registre', 'Qualité', 'Pannes
 /* ================= État ================= */
 let S = null, R = null; // progression, mission en cours
 bind({ get S() { return S; }, get R() { return R; }, get C() { return C; }, SK, WORLD });
-const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } } };
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; /* stockage indisponible */ } } };
 function loadLocal() { const raw = store.get(KEY); if (!raw) return fresh(); try { return migrate(JSON.parse(raw)); } catch (e) { return fresh(); } }
 let cloudTimer = null, cloudChain = Promise.resolve();
 function save() {
   S.updatedAt = Date.now();
-  store.set(KEY, JSON.stringify(S));
+  storeOK = store.set(KEY, JSON.stringify(S));
+  lastSave = new Date();
   if (cloudOn) { clearTimeout(cloudTimer); cloudTimer = setTimeout(pushCloud, 1200); }
+  else setSync(storeOK ? 'local' : 'off');
+  pingSync();
   paintTop();
   emit('change');
 }
 function pushCloud() {
   if (!cloudOn) return;
   const body = clone(S);
-  cloudChain = cloudChain.then(() => DB.doc(`data/users/${UID}/progress`).set(body)).then(() => setSync(true)).catch((e) => {
-    if (e && (e.code === 'invalid_argument' || e.code === 'revoked' || e.code === 'not_granted')) { cloudOn = false; setSync(false); }
+  cloudChain = cloudChain.then(() => DB.doc(`data/users/${UID}/progress`).set(body)).then(() => setSync('cloud')).catch((e) => {
+    if (e && (e.code === 'invalid_argument' || e.code === 'revoked' || e.code === 'not_granted')) { cloudOn = false; setSync(storeOK ? 'local' : 'off'); }
   });
 }
 async function initCloud() {
   const [db, user] = await Promise.all([cap('db'), cap('user')]);
   DB = db;
   if (user && typeof user.id === 'function') { try { UID = await user.id(); } catch (e) { UID = null; } }
-  if (!DB || !UID) { setSync(false); return; }
+  if (!DB || !UID) { setSync(storeOK ? 'local' : 'off'); return; }
   try {
     const snap = await withTimeout(DB.doc(`data/users/${UID}/progress`).get(), 10000);
     cloudOn = true;
@@ -59,10 +62,28 @@ async function initCloud() {
     if (remote && remote.v && (remote.updatedAt || 0) > (S.updatedAt || 0)) {
       S = migrate(clone(remote)); store.set(KEY, JSON.stringify(S)); closeModal(); route(); emit('change');
     } else if (S.profile.name) pushCloud();
-    setSync(true);
-  } catch (e) { cloudOn = false; setSync(false); }
+    setSync('cloud');
+  } catch (e) { cloudOn = false; setSync(storeOK ? 'local' : 'off'); }
 }
-function setSync(on) { const d = $('#sync'); if (!d) return; d.classList.toggle('on', on); d.title = on ? 'Progression sauvegardée dans ton compte' : 'Progression sauvegardée sur cet appareil'; }
+/* Le point à côté du niveau : cyan quand la progression est enregistrée sur cet appareil, vert quand elle l'est aussi
+   dans le compte Claude, gris quand le navigateur bloque le stockage. Il pulse à chaque enregistrement ; un clic dit où. */
+let syncState = 'local', storeOK = true, lastSave = null;
+const SYNC_TXT = {
+  cloud: 'Progression sauvegardée dans ton compte Claude : elle te suit d’un appareil à l’autre.',
+  local: 'Progression sauvegardée sur cet appareil.',
+  off: 'Progression non sauvegardée : ce navigateur bloque le stockage. Copie ta sauvegarde (Profil, Sauvegarde) avant de partir.',
+};
+function setSync(state) {
+  syncState = state;
+  const d = $('#sync'); if (!d) return;
+  d.classList.toggle('on', state === 'cloud'); d.classList.toggle('off', state === 'off');
+  d.title = SYNC_TXT[state]; d.setAttribute('aria-label', SYNC_TXT[state]);
+}
+function pingSync() { const d = $('#sync'); if (!d || syncState === 'off') return; d.classList.remove('ping'); void d.offsetWidth; d.classList.add('ping'); }
+function syncInfo() {
+  const at = lastSave ? ` Dernier enregistrement à ${lastSave.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : '';
+  toast(SYNC_TXT[syncState] + at, syncState === 'off' ? 'var(--amber)' : syncState === 'cloud' ? 'var(--green)' : 'var(--cyan)');
+}
 
 /* ================= Professeur IA ================= */
 const PERSONAS = {
@@ -409,14 +430,14 @@ function pathPanel(n) {
   const w = WORLD[n], open = worldOpen(n), won = conquered(n), p = worldProgress(n), cur = currentWorld(), lab = labOf(n), a = nextAction();
   box.style.setProperty('--c', w.color);
   box.innerHTML = `<div class="pp-head"><button class="pc-nav" type="button" data-nav="-1" aria-label="Monde précédent" ${n === 1 ? 'disabled' : ''}>‹</button>
-      <div class="pp-title"><div class="kicker"><svg class="ic" aria-hidden="true" viewBox="0 0 48 48"><use href="#w${n}"/></svg>${esc(w.etapes)} · Monde ${n}${won ? ' · conquis' : ''}</div><h2>${esc(w.name)}</h2>
+      <div class="pp-title"><div class="kicker"><svg class="ic" aria-hidden="true" viewBox="0 0 48 48"><use href="#w${n}"/></svg>Monde ${n} · ${esc(w.tag)}${won ? ' · conquis' : ''}</div><h2>${esc(w.name)}</h2>
       <div class="bar" style="margin:7px 0 5px"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div><p class="small muted" style="margin:0">${open ? `${p.v} / ${p.t} compétences validées · ${p.m} maîtrisée${p.m > 1 ? 's' : ''}` : `Verrouillé : bats le Boss du Monde ${n - 1}`}</p></div>
       <button class="pc-nav" type="button" data-nav="1" aria-label="Monde suivant" ${n === 9 ? 'disabled' : ''}>›</button></div>
     ${n === cur ? `<a class="cta" href="${a.href}" style="--c:${a.color || 'var(--cyan)'}">${ic(a.icon)}<span><b>${esc(a.label)}</b><small>${esc(a.sub)}</small></span>${ic('arrow')}</a>`
-      : `<button class="btn sm ghost" type="button" data-here>${ic('arrow')}Revenir à mon étape (Monde ${cur})</button>`}
+      : `<button class="btn sm ghost" type="button" data-here>${ic('arrow')}Revenir au Monde ${cur}</button>`}
     ${open ? '' : `<p class="pp-lock">${ic('lock')}Tu peux déjà lire son manuel${lab ? ' et visiter son labo en aperçu' : ''} : rien n’y est enregistré.</p>`}
     <div class="pp-list">${pathHTML(n)}</div>
-    <div class="row pp-foot"><a class="btn sm ghost" href="#monde-${n}">${ic('map')}Détails de l’étape</a><a class="btn sm ghost" href="#manuel">${ic('book')}Manuel</a>${lab ? `<a class="btn sm ghost" href="#labo-${n}">${ic('spark')}${open ? 'Labo 3D' : 'Aperçu du labo'}</a>` : ''}${W3.want ? `<button class="btn sm ghost" type="button" data-over aria-pressed="${W3.api && W3.api.atrium.zGoal > 0.5 ? 'true' : 'false'}">${ic('map')}Vue d’ensemble</button>` : ''}</div>`;
+    <div class="row pp-foot"><a class="btn sm ghost" href="#monde-${n}">${ic('map')}Détails du monde</a><a class="btn sm ghost" href="#manuel">${ic('book')}Manuel</a>${lab ? `<a class="btn sm ghost" href="#labo-${n}">${ic('spark')}${open ? 'Labo 3D' : 'Aperçu du labo'}</a>` : ''}${W3.want ? `<button class="btn sm ghost" type="button" data-over aria-pressed="${W3.api && W3.api.atrium.zGoal > 0.5 ? 'true' : 'false'}">${ic('map')}Vue d’ensemble</button>` : ''}</div>`;
   const go = (k) => { k = Math.min(9, Math.max(1, k)); if (W3.api && W3.want) W3.api.atrium.focus(k); else pathPanel(k); };
   $$('[data-nav]', box).forEach((b) => b.addEventListener('click', () => go(n + Number(b.dataset.nav))));
   const here = $('[data-here]', box); if (here) here.addEventListener('click', () => go(cur));
@@ -755,12 +776,12 @@ function stepReport(box) {
 }
 
 /* ================= Carte, monde, boss, projet ================= */
+/* La carte : les 9 mondes dans l'ordre du chemin, ce qu'il y a dans chacun et ta progression. Pas de calendrier. */
 VIEWS.carte = () => {
   const n = currentWorld();
-  view(`<h1 style="font-size:clamp(26px,4vw,34px);margin:4px 0 6px">La carte des 9 mondes</h1><p class="muted" style="margin:0 0 16px">On débloque un monde en battant le Boss du précédent. Tu en es à l’étape ${C.etapes.find((e) => e.w === n).n} sur 12.</p>
-  <div class="path">${C.worlds.map((w) => { const p = worldProgress(w.n), open = worldOpen(w.n);
-    return `<a class="panel neon wrow ${open ? '' : 'locked'}" href="#monde-${w.n}" style="--c:${w.color};${open ? '' : 'filter:saturate(.3) brightness(.75)'}">${robot(w.color)}<div><div class="n small" style="color:${w.color};font-family:var(--display);font-weight:600">Monde ${w.n} · ${esc(w.etapes)}</div><h3>${esc(w.name)}</h3><p class="small muted" style="margin:4px 0 8px">${esc(w.desc)}</p>${open ? `<div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div>` : `<span class="small muted">${ic('lock')} Battre le Boss du Monde ${w.n - 1}</span>`}</div><span class="go chip">${conquered(w.n) ? `${ic('trophy')}Conquis` : open ? `${p.v} / ${p.t}` : ic('lock')}</span></a>`; }).join('')}</div>
-  <section class="panel" style="margin-top:18px"><h2 style="font-size:20px;margin-bottom:10px">La feuille de route en 12 étapes</h2><div class="road">${C.etapes.map((m) => `<div class="${m.w === n ? 'now' : conquered(m.w) ? 'past' : ''}"><b>Étape ${m.n}</b><span><b style="color:var(--ink);font-family:Inter">${esc(m.t)}</b> <span class="small muted">· ${esc(m.d)}</span></span></div>`).join('')}</div><p class="small muted" style="margin:12px 0 0">Pas de calendrier : chaque étape se valide par la maîtrise, pas par le temps passé. Va à ton rythme.</p></section>`);
+  view(`<h1 style="font-size:clamp(26px,4vw,34px);margin:4px 0 6px">La carte des 9 mondes</h1><p class="muted" style="margin:0 0 16px">Un seul chemin, monde après monde : on ouvre le suivant en battant le Boss du précédent. Tu es dans le Monde ${n} sur 9. Pas de calendrier : chaque monde se valide par la maîtrise, pas par le temps passé.</p>
+  <div class="path">${C.worlds.map((w) => { const p = worldProgress(w.n), open = worldOpen(w.n), lab = labOf(w.n);
+    return `<a class="panel neon wrow ${open ? '' : 'locked'}" href="#monde-${w.n}" style="--c:${w.color};${open ? '' : 'filter:saturate(.3) brightness(.75)'}">${robot(w.color)}<div><div class="n small" style="color:${w.color};font-family:var(--display);font-weight:600">Monde ${w.n} · ${esc(w.tag)}${w.n === n ? ' · tu es ici' : ''}</div><h3>${esc(w.name)}</h3><p class="small muted" style="margin:4px 0 4px">${esc(w.desc)}</p><p class="small" style="margin:0 0 8px;color:var(--soft)">${w.skills.length} chapitres${lab ? ` · labo 3D, ${lab.stations.length} stations` : ''} · projet : ${esc(w.project.title)}</p>${open ? `<div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div>` : `<span class="small muted">${ic('lock')} Battre le Boss du Monde ${w.n - 1}</span>`}</div><span class="go chip">${conquered(w.n) ? `${ic('trophy')}Conquis` : open ? `${p.v} / ${p.t}` : ic('lock')}</span></a>`; }).join('')}</div>`);
 };
 /* Panneau du labo 3D sur la page d'un monde : stations, compétence travaillée, réussite. */
 function labPanel(n) {
@@ -774,25 +795,25 @@ VIEWS.monde = (arg) => {
   const n = Number(arg), w = WORLD[n]; if (!w) { location.hash = '#carte'; return; }
   const open = worldOpen(n), p = worldProgress(n);
   const el = view(`<a href="#carte" class="small">← Carte</a>
-  <section class="panel neon" style="--c:${w.color};margin:10px 0 18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center"><svg viewBox="0 0 120 120" aria-hidden="true" style="width:96px;height:96px;color:${w.color};filter:drop-shadow(0 0 10px ${w.color})"><use href="#robot"/></svg><div><div class="kicker" style="--c:${w.color}">Monde ${n} · ${esc(w.tag)} · ${esc(w.etapes)}</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(w.name)}</h1><p class="muted" style="margin:6px 0 10px">${esc(w.desc)}</p><div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div><p class="small muted" style="margin:6px 0 0">${p.v} / ${p.t} validées · ${p.m} maîtrisées</p></div></section>
+  <section class="panel neon" style="--c:${w.color};margin:10px 0 18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center"><svg viewBox="0 0 120 120" aria-hidden="true" style="width:96px;height:96px;color:${w.color};filter:drop-shadow(0 0 10px ${w.color})"><use href="#robot"/></svg><div><div class="kicker" style="--c:${w.color}">Monde ${n} · ${esc(w.tag)}</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(w.name)}</h1><p class="muted" style="margin:6px 0 10px">${esc(w.desc)}</p><div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div><p class="small muted" style="margin:6px 0 0">${p.v} / ${p.t} validées · ${p.m} maîtrisées</p></div></section>
   ${open ? '' : `<div class="panel" style="margin-bottom:18px">${ic('lock')} Ce monde s'ouvre quand tu bats le Boss du Monde ${n - 1}. Tu peux déjà parcourir son programme.</div>`}
   <div class="grid2"><section><h2 style="font-size:20px;margin-bottom:10px">Compétences</h2><div class="skills">${w.skills.map((id) => { const s = SK[id], st = stateOf(id), av = available(id);
     const ls = stationsFor(id)[0];
     return `<div class="sk"><span class="dot st-${st}"></span><div><h4>${esc(s.t)}</h4><p class="small muted" style="margin:2px 0 0">${esc(s.d)}${ls ? ` · <a href="#labo-${ls.lab.world}-${ls.st.id}">${labOk(ls.st.id) ? 'labo réussi' : 'labo 3D'}</a>` : ''}</p><div class="pips" aria-label="Preuves de maîtrise">${evidence(id).map((v, i) => `<i class="${v ? 'on' : ''}" title="${EV[i]}"></i>`).join('')}</div></div><div style="display:grid;gap:6px;justify-items:end"><span class="pill st-${st}">${ST[st]}</span>${av ? `<a class="btn sm" href="#mission-${id}" style="--c:${w.color}">${S.skills[id] ? 'Reprendre' : 'Étudier'}</a>` : `<span class="small muted">${ic('lock')}</span>`}</div></div>`; }).join('')}</div>
   <p class="small muted" style="margin-top:12px">Les 4 barres : ${EV.join(' · ')}. Une compétence est maîtrisée quand les quatre sont allumées. La 4e s’obtient en révisant au moins 3 jours après l’apprentissage, au Boss, avec le projet${labOf(n) ? ' ou dans une station du labo 3D' : ''}.</p></section>
   <section class="col">${labPanel(n)}<div class="panel neon" style="--c:var(--pink)"><div class="kicker">${ic('bolt')}Boss Battle</div><h2 style="font-size:20px">Examen du Monde ${n}</h2><p class="small muted">Questions sans aide, tirées de tout le monde. 80 % pour vaincre le Boss et débloquer la suite.</p>${conquered(n) ? `<p class="pill st-vert">${ic('check')}Vaincu avec ${S.boss[n].score} %</p>` : ''}<a class="btn" href="#boss-${n}" ${bossReady(n) ? '' : 'aria-disabled="true" style="opacity:.45;pointer-events:none"'}>${ic('bolt')}${bossReady(n) ? 'Affronter le Boss' : 'Valide toutes les compétences d’abord'}</a></div>
-  <div class="panel neon" style="--c:var(--yellow)"><div class="kicker">${ic('factory')}Projet de l’étape · ${esc(w.factory.name)}</div><h2 style="font-size:20px">${esc(w.project.title)}</h2><p class="small muted">${esc(w.factory.desc)}</p><a class="btn" href="#projet-${n}">${ic('arrow')}Voir le projet</a></div>
-  <div class="panel"><div class="kicker" style="--c:var(--cyan)">${ic('book')}Le manuel de l’étape</div><ol class="toc" style="margin:6px 0 0">${w.skills.map((id) => `<li><a href="#manuel-${id}">${esc(SK[id].t)}</a></li>`).join('')}</ol>
+  <div class="panel neon" style="--c:var(--yellow)"><div class="kicker">${ic('factory')}Projet du monde · ${esc(w.factory.name)}</div><h2 style="font-size:20px">${esc(w.project.title)}</h2><p class="small muted">${esc(w.factory.desc)}</p><a class="btn" href="#projet-${n}">${ic('arrow')}Voir le projet</a></div>
+  <div class="panel"><div class="kicker" style="--c:var(--cyan)">${ic('book')}Le manuel du monde</div><ol class="toc" style="margin:6px 0 0">${w.skills.map((id) => `<li><a href="#manuel-${id}">${esc(SK[id].t)}</a></li>`).join('')}</ol>
     ${w.guide.length ? `<p class="small muted" style="margin:12px 0 4px">Pour aller plus loin, le guide du métier « Devenir architecte IA » :</p>${w.guide.map((g) => `<p class="small" style="margin:4px 0"><a href="${esc(g.url)}" target="_blank" rel="noopener">Chapitre ${g.ch} · ${esc(g.t)}</a></p>`).join('')}` : ''}</div></section></div>`);
   return el;
 };
-/* Le projet d'une étape : la mission, pourquoi, les étapes pas à pas, un exemple pour démarrer, puis les livrables.
+/* Le projet d'un monde : la mission, pourquoi, les étapes pas à pas, un exemple pour démarrer, puis les livrables.
    Les textes viennent de content-src/projets.py, en Markdown simple (md() échappe tout avant de mettre en forme). */
 VIEWS.projet = (arg) => {
   const n = Number(arg), w = WORLD[n]; if (!w) { location.hash = '#carte'; return; }
   const pj = S.projects[n] || (S.projects[n] = { ticks: [], done: false }), P = w.project, steps = P.steps || [];
   const tool = n >= 3 ? 'Code ce projet dans VS Code sur ton ordinateur, versionné avec Git.' : n === 2 ? 'Prototype chaque fonction dans le Code Lab (bouton en bas à droite), puis assemble le programme sur ton ordinateur.' : 'Pas de code ici : une feuille, un crayon (ou un fichier texte) et un terminal pour la dernière étape.';
-  const el = view(`<a href="#monde-${n}" class="small">← Monde ${n}</a><section class="panel neon stage" style="--c:var(--yellow);margin-top:10px"><div class="kicker">${ic('factory')}Projet de l’étape · Usine Atlas, module ${esc(w.factory.name)}</div><h1 style="font-size:clamp(24px,3.6vw,32px)">${esc(P.title)}</h1>
+  const el = view(`<a href="#monde-${n}" class="small">← Monde ${n}</a><section class="panel neon stage" style="--c:var(--yellow);margin-top:10px"><div class="kicker">${ic('factory')}Projet du Monde ${n} · Usine Atlas, module ${esc(w.factory.name)}</div><h1 style="font-size:clamp(24px,3.6vw,32px)">${esc(P.title)}</h1>
   <article class="course pj">${md(P.desc)}${P.why ? `<h4>Pourquoi ce projet ?</h4>${md(P.why)}` : ''}
   ${steps.length ? `<h4>Pas à pas</h4><ol class="pj-steps">${steps.map((s) => `<li><b>${esc(s.t)}</b>${md(s.d)}</li>`).join('')}</ol>` : ''}
   ${P.ex ? `<h4>Pour démarrer</h4>${md(P.ex)}` : ''}</article>
@@ -885,6 +906,7 @@ document.addEventListener('click', (e) => { const b = e.target.closest && e.targ
 let iaUnsub = null;
 function paintIABox() {
   const box = $('#iaBox'); if (!box) { if (iaUnsub) { iaUnsub(); iaUnsub = null; } return; }
+  const fs = $('#fs-prof'); if (fs) fs.textContent = iaShort();
   const has = IA.models.some((m) => m.startsWith(IA.wanted));
   box.innerHTML = `<p class="small" style="margin:0 0 8px"><span class="dot-ia ${IA.state}"></span> ${esc(iaStatusText())}</p>
   ${IA.kind === 'ollama' ? `${IA.models.length ? `<label class="f">Modèle utilisé<select id="iamodel">${IA.models.map((m) => `<option ${m === IA.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
@@ -906,25 +928,51 @@ function paintIABox() {
   }));
   if (!iaUnsub) iaUnsub = onIA(paintIABox);
 }
+/* Le profil : l'essentiel reste visible (qui tu es, ton niveau, où tu en es, ta sauvegarde) ; le reste est rangé dans
+   des cartes dépliables. Leur état ouvert ou fermé est gardé le temps de la visite, pas dans S. */
+const FOLDS = new Set();
+const fold = (id, icon, title, sub, body) => `<details class="panel fold" data-fold="${id}" ${FOLDS.has(id) ? 'open' : ''}><summary>${ic(icon)}<span class="ft"><b>${title}</b><small id="fs-${id}">${sub}</small></span></summary><div class="fold-body">${body}</div></details>`;
+const iaShort = () => IA.kind === 'claude' ? 'Claude, dans l’artefact claude.ai' : IA.state === 'ready' ? `Prêt : ${IA.model}` : IA.state === 'sleep' ? 'Endormi : il se réveille quand tu poses une question' : IA.state === 'nomodel' ? `${IA.wanted} à installer` : 'Indisponible ici';
+const frDate = (s) => { const [y, m, d] = String(s || '').split('-').map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
+const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 VIEWS.profil = () => {
-  const lv = levelOf(S.xp), st = S.stats, mastered = Object.keys(S.skills).filter((id) => stateOf(id) === 'vert').length;
-  const el = view(`<div class="grid2">
-  <section class="panel neon" style="--c:var(--cyan)"><div class="kicker">${ic('user')}Profil</div><h1 style="font-size:clamp(26px,4vw,34px)">${esc(S.profile.name || 'Recrue')}</h1><p class="muted" style="margin:6px 0 14px">Niveau ${lv} · ${esc(rank())} · inscrit le ${esc(S.profile.start)}</p>
-    <div class="grid2" style="gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))">${[[S.xp, 'XP au total'], [streakNow(), 'jours de série'], [S.streak.best, 'record de série'], [Math.round(st.minutes / 60), 'heures d’entraînement'], [st.sessions, 'sessions'], [mastered, 'compétences maîtrisées'], [st.reviewsOk, 'révisions réussies'], [st.codeOk, 'programmes validés']].map(([v, l]) => `<div class="panel" style="padding:12px"><div class="big" style="font-size:26px">${v}</div><div class="small muted">${l}</div></div>`).join('')}</div></section>
-  <section class="panel"><h2 style="font-size:20px;margin-bottom:12px">Badges</h2><div class="badges">${C.badges.map((b) => `<div class="badge ${S.badges[b.id] ? 'on' : ''}">${ic(b.id.startsWith('world') ? 'trophy' : b.id.startsWith('streak') ? 'flame' : b.id === 'lab3' ? 'spark' : 'star')}<b>${esc(b.t)}</b><span>${esc(b.d)}</span></div>`).join('')}</div></section>
-  <section class="panel"><h2 style="font-size:20px;margin-bottom:12px">Ma semaine type</h2><div class="road">${C.week.map((d, i) => `<div class="${i === weekday(today()) ? 'now' : ''}"><b>${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'][i]}</b><span>${esc(d)}</span></div>`).join('')}</div><p class="small muted" style="margin:10px 0 0">Chaque samedi, tu livres quelque chose, même petit. Le dimanche ne casse jamais ta série, et un joker par semaine couvre un jour manqué.</p></section>
-  <section class="panel"><h2 style="font-size:20px;margin-bottom:6px">Réglages</h2>
+  const lv = levelOf(S.xp), lo = 50 * (lv - 1) * lv, hi = 50 * lv * (lv + 1), st = S.stats;
+  const mastered = Object.keys(S.skills).filter((id) => stateOf(id) === 'vert').length;
+  const n = currentWorld(), w = WORLD[n], p = worldProgress(n), got = C.badges.filter((b) => S.badges[b.id]).length;
+  const labsOk = Object.values(S.labs || {}).filter((l) => l && l.ok).length;
+  const q = { auto: 'qualité automatique', high: 'qualité haute', medium: 'qualité moyenne', low: 'qualité économe' }[gfx().quality] || 'qualité automatique';
+  const tile = (icon, c, v, l) => `<div class="panel" style="--c:${c}">${ic(icon)}<b>${v}</b><span class="small muted">${l}</span></div>`;
+  const el = view(`<div class="prof">
+  <section class="panel neon prof-head" style="--c:var(--cyan)">${robot('var(--cyan)')}<div><div class="kicker">${ic('user')}Profil</div><h1>${esc(S.profile.name || 'Recrue')}</h1>
+    <p class="muted" style="margin:4px 0 10px">Niveau ${lv} · ${esc(rank())}${S.profile.start ? ` · depuis le ${esc(frDate(S.profile.start))}` : ''}</p>
+    <div class="bar" style="--c:var(--cyan)"><i style="width:${Math.round(((S.xp - lo) / (hi - lo)) * 100)}%"></i></div>
+    <p class="small muted" style="margin:6px 0 0">${S.xp - lo} / ${hi - lo} XP avant le niveau ${lv + 1}</p></div></section>
+  <div class="prof-top">${tile('star', '#c4b5fd', S.xp, 'XP')}${tile('flame', '#fdba74', streakNow(), `jour${streakNow() > 1 ? 's' : ''} de série`)}${tile('check', 'var(--green)', `${mastered}<small class="small muted"> / ${C.skills.length}</small>`, `maîtrisée${mastered > 1 ? 's' : ''}`)}${tile('clock', 'var(--cyan)', Math.round(st.minutes / 60), 'heures')}</div>
+  <a class="panel neon prof-now" href="#monde-${n}" style="--c:${w.color}"><div class="row"><span class="kicker" style="margin:0">${ic('map')}Monde ${n} · ${esc(w.name)}</span><span class="small muted">${p.v} / ${p.t} compétences validées</span></div><div class="bar" style="--c:${w.color}"><i style="width:${Math.round((p.v / p.t) * 100)}%"></i></div></a>
+  <p class="prof-save small"><span class="sync ${syncState === 'cloud' ? 'on' : syncState === 'off' ? 'off' : ''}" aria-hidden="true"><i></i></span><span>${esc(SYNC_TXT[syncState])}</span></p>
+  ${fold('reglages', 'gear', 'Réglages', `${esc(S.profile.name || 'Sans pseudo')} · session de ${S.profile.minutes} minutes`, `
     <label class="f">Pseudo<input type="text" id="pname" maxlength="30" value="${esc(S.profile.name)}"></label>
     <label class="f">Session par défaut<select id="pmin"><option value="60" ${S.profile.minutes === 60 ? 'selected' : ''}>Complète, 60 minutes (6 activités)</option><option value="25" ${S.profile.minutes === 25 ? 'selected' : ''}>Courte, 25 minutes (4 activités)</option></select></label>
-    <button class="btn sm" type="button" id="psave">${ic('check')}Enregistrer</button>
-    <h3 style="font-size:17px;margin:20px 0 6px">Affichage sur cet appareil</h3>
+    <button class="btn sm" type="button" id="psave">${ic('check')}Enregistrer</button>`)}
+  ${fold('prof', 'bot', 'Professeur IA', esc(iaShort()), '<div id="iaBox"></div>')}
+  ${fold('affichage', 'screen', 'Affichage sur cet appareil', W3.want ? `3D immersive · ${q}` : '2D classique', `
     <label class="f">Univers<select id="gmode" ${webglOK() ? '' : 'disabled'}><option value="3d" ${gfx().mode !== '2d' && webglOK() ? 'selected' : ''}>3D immersive : la Tour Atlas et les labos</option><option value="2d" ${gfx().mode === '2d' || !webglOK() ? 'selected' : ''}>2D classique, plus légère</option></select></label>
     <label class="f">Qualité de la 3D<select id="gq" ${W3.want ? '' : 'disabled'}>${[['auto', 'Automatique (s’adapte à l’appareil)'], ['high', 'Haute'], ['medium', 'Moyenne'], ['low', 'Économe (batterie)']].map(([v, l]) => `<option value="${v}" ${gfx().quality === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <p class="small muted" style="margin:0">${webglOK() ? 'Ces réglages restent sur cet appareil : ils ne changent rien à ta progression.' : 'Cet appareil ne permet pas la 3D (WebGL 2 indisponible) : l’académie reste en 2D, avec les mêmes cours, exercices et labos.'}</p>
-    <h3 style="font-size:17px;margin:20px 0 6px">Professeur IA</h3><div id="iaBox"></div>
-    <h3 style="font-size:17px;margin:20px 0 6px">Sauvegarde</h3><p class="small muted" style="margin:0 0 10px">${cloudOn ? 'Ta progression est enregistrée dans ton compte et suit tes appareils.' : 'Ta progression est enregistrée sur cet appareil. Copie une sauvegarde de temps en temps.'}</p>
-    <div class="row"><button class="btn sm" type="button" id="bk">${ic('copy')}Copier ma sauvegarde</button><button class="btn sm ghost" type="button" id="rs">Restaurer</button><button class="btn sm ghost" type="button" id="reset" style="--c:var(--red)">Tout recommencer</button></div></section></div>`);
-  $('#psave', el).addEventListener('click', () => { S.profile.name = $('#pname', el).value.trim().slice(0, 30); S.profile.minutes = Number($('#pmin', el).value) === 25 ? 25 : 60; save(); toast('Réglages enregistrés', 'var(--green)'); });
+    <p class="small muted" style="margin:0">${webglOK() ? 'Ces réglages restent sur cet appareil : ils ne changent rien à ta progression.' : 'Cet appareil ne permet pas la 3D (WebGL 2 indisponible) : l’académie reste en 2D, avec les mêmes cours, exercices et labos.'}</p>`)}
+  ${fold('sauvegarde', 'save', 'Sauvegarde', cloudOn ? 'Dans ton compte Claude' : 'Sur cet appareil : copie-la de temps en temps', `
+    <p class="small muted" style="margin:0 0 10px">${cloudOn ? 'Ta progression est enregistrée dans ton compte et suit tes appareils.' : 'Ta progression est enregistrée dans ce navigateur, à cette adresse. Copie une sauvegarde de temps en temps : elle sert aussi à passer d’un appareil ou d’une adresse à l’autre.'}</p>
+    <div class="row"><button class="btn sm" type="button" id="bk">${ic('copy')}Copier ma sauvegarde</button><button class="btn sm ghost" type="button" id="rs">Restaurer</button><button class="btn sm ghost" type="button" id="reset" style="--c:var(--red)">Tout recommencer</button></div>`)}
+  ${fold('badges', 'trophy', 'Badges', `${got} / ${C.badges.length} obtenus`, `<div class="badges">${[...C.badges].sort((a, b) => !!S.badges[b.id] - !!S.badges[a.id]).map((b) => `<div class="badge ${S.badges[b.id] ? 'on' : ''}">${ic(b.id.startsWith('world') ? 'trophy' : b.id.startsWith('streak') ? 'flame' : b.id === 'lab3' ? 'spark' : 'star')}<b>${esc(b.t)}</b><span>${esc(b.d)}</span></div>`).join('')}</div>`)}
+  ${fold('stats', 'chart', 'Toutes mes statistiques', `${plural(st.sessions, 'session')} · ${plural(st.reviewsOk, 'révision')} réussie${st.reviewsOk > 1 ? 's' : ''}`, `<div class="prof-stats">${[[st.sessions, 'sessions'], [Math.round(st.minutes), 'minutes d’entraînement'], [st.reviewsOk, 'révisions réussies'], [st.codeOk, 'programmes validés'], [st.challengesOk, 'défis réussis'], [st.teachOk, 'explications réussies'], [labsOk, 'stations de labo réussies'], [S.streak.best, 'jours de série, au mieux']].map(([v, l]) => `<div class="panel"><b>${v}</b><span class="small muted">${l}</span></div>`).join('')}</div>`)}
+  ${fold('semaine', 'calendar', 'Ma semaine type', `Aujourd’hui : ${esc(C.week[weekday(today())])}`, `<div class="road">${C.week.map((d, i) => `<div class="${i === weekday(today()) ? 'now' : ''}"><b>${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'][i]}</b><span>${esc(d)}</span></div>`).join('')}</div><p class="small muted" style="margin:10px 0 0">Un rythme conseillé, pas une obligation : le dimanche ne casse jamais ta série, et un joker par semaine couvre un jour manqué.</p>`)}
+  </div>`);
+  $$('details.fold', el).forEach((d) => d.addEventListener('toggle', () => { if (d.open) FOLDS.add(d.dataset.fold); else FOLDS.delete(d.dataset.fold); }));
+  $('#psave', el).addEventListener('click', () => {
+    S.profile.name = $('#pname', el).value.trim().slice(0, 30); S.profile.minutes = Number($('#pmin', el).value) === 25 ? 25 : 60; save();
+    $('#fs-reglages', el).textContent = `${S.profile.name || 'Sans pseudo'} · session de ${S.profile.minutes} minutes`;
+    $('.prof-head h1', el).textContent = S.profile.name || 'Recrue';
+    toast('Réglages enregistrés', 'var(--green)');
+  });
   $('#gmode', el).addEventListener('change', (e) => {
     saveGfx({ mode: e.target.value });
     if (e.target.value === '2d') { unloadWorld(); W3.want = false; worldMode(null); toast('Affichage 2D', 'var(--cyan)'); }
@@ -981,7 +1029,8 @@ async function boot() {
   window.addEventListener('hashchange', route);
   route();
   if (W3.want) loadWorld();
-  setSync(false);
+  setSync('local');
+  $('#sync').addEventListener('click', syncInfo);
   initCloud().finally(() => { if (!S.profile.name) onboarding(); });
   Promise.all([cap('sample'), cap('tts'), cap('dictation')]).then(async ([a, t, m]) => {
     TTS = t; MIC = m;

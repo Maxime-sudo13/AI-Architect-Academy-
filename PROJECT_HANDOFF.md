@@ -21,7 +21,7 @@ Les deux fonctionnent et ont été vérifiés avant le transfert (section 8). Le
 | --- | --- | --- |
 | `app/index.html` | Coquille HTML, tout le CSS, les symboles SVG (robot Archi, 9 icônes de monde, icônes d'interface), la barre de navigation | Éditer directement |
 | `app/app.js` | Interface, professeur IA, exécution Python, routeur et vues (environ 1 000 lignes, JavaScript sans framework) ; le moteur, l'IA, la voix et les écrans communs sont dans `app/js/` | Éditer directement |
-| `app/data/curriculum.json` | Programme : 9 mondes, 84 compétences dans l'ordre du chemin, feuille de route en 12 étapes, semaine type, 9 projets pas à pas, 22 badges, 40 mots techniques | **Généré** par `content-src/gen_curriculum.py` (et `content-src/projets.py`) |
+| `app/data/curriculum.json` | Programme : 9 mondes, 84 compétences dans l'ordre du chemin, semaine type, 9 projets pas à pas, 22 badges, 40 mots techniques | **Généré** par `content-src/gen_curriculum.py` (et `content-src/projets.py`) |
 | `app/data/lessons.json` | 84 leçons : un cours par compétence (787 parties), 627 exercices dont 203 de code, 84 défis, 84 explications, des cartes de révision | **Généré** par `content-src/gen_lessons.py`, depuis `content-src/cours/` et `content-src/lecons/` |
 
 ### Contenus, outils et tests
@@ -103,7 +103,7 @@ Le fichier est découpé en sections commentées, dans cet ordre :
 | Route | Écran |
 | --- | --- |
 | `#qg` | QG : niveau, série, et « Ton parcours » (bouton « Continuer », puis les étapes du monde dans l'ordre) ; en 3D, la Tour Atlas |
-| `#carte` | Les 9 mondes et la feuille de route en 12 étapes |
+| `#carte` | Les 9 mondes dans l'ordre du chemin : contenu (chapitres, labo, projet) et progression |
 | `#monde-N` | Un monde : compétences, états, 4 preuves de maîtrise, Boss, projet, liens vers le guide |
 | `#entrainement` | Entraînement du jour (60 ou 25 minutes) |
 | `#mission-<idCompétence>` | Mission ciblée sur une compétence |
@@ -170,7 +170,7 @@ Depuis la 0.3.0, chaque exercice porte aussi `src` : l'id de la partie du cours 
 | `ordre` | `o` (étapes dans le bon ordre, mélangées à l'affichage) |
 | `code` et `debug` | `start`, `tests` (des `assert`), `sol`, `h` (indices) |
 
-Le **programme** (`curriculum.json`) contient : `worlds` (couleur, étapes, description, chapitres du guide, module de l'usine, projet, liste des compétences), `skills` (`id`, `w`, `t`, `d`, `pre`, `deps`), `etapes`, `week`, `badges` et `words`. Un projet : `title`, `desc`, `why`, `steps` (`t`, `d`), `ex`, `deliverables`, `alt`.
+Le **programme** (`curriculum.json`) contient : `worlds` (couleur, thème, description, chapitres du guide, module de l'usine, projet, liste des compétences), `skills` (`id`, `w`, `t`, `d`, `pre`, `deps`), `week`, `badges` et `words`. Un projet : `title`, `desc`, `why`, `steps` (`t`, `d`), `ex`, `deliverables`, `alt`.
 
 ### 2.6 Moteur pédagogique
 
@@ -394,7 +394,7 @@ Three.js vient de `cdn.jsdelivr.net/npm`, autorisé par les artefacts. Le charge
 - **Un vrai cours pour chaque compétence (84 cours, environ 116 000 mots).** Un fichier par compétence dans `content-src/cours/`, découpé en parties (`## Titre {#id}`) : explications pour débutant, exemples de l'usine Atlas, encadrés (à retenir, astuce, attention, le mot d'Archi…), code à essayer, une pointe d'humour. Dans une session, le cours se lit partie par partie, puis « l'essentiel en trois niveaux », **avant** les exercices. Le manuel (`#manuel`) réunit tous les cours ; `manuel/monde-N.md` les exporte en Markdown.
 - **Des exercices qui portent sur le cours.** 627 exercices, dont 203 de code contrôlés, dans `content-src/lecons/monde1.py` à `monde9.py`. Chaque exercice pointe (`src`) la partie du cours qui donne la réponse : en cas d'erreur, « Revoir le cours » l'ouvre dans une fenêtre. Le contrôle vérifie aussi que chaque terme clé figure dans le cours et que les exemples Python des cours tournent.
 - **Valider sa réponse.** QCM, vrai ou faux et associations : on choisit, on peut changer d'avis, puis on valide. Une erreur de touche ne coûte plus rien.
-- **Un seul chemin.** Le QG montre « Ton parcours » : le bouton « Continuer », puis, dans l'ordre, chaque compétence (cours, exercices, défi, explication, réutilisation), sa station de labo, le Boss et le projet. Dans chaque monde, le prérequis d'une compétence est la précédente (`pre`) ; les dépendances de fond (`deps`) sont gardées et vérifiées par le générateur. Une compétence déjà commencée reste ouverte, pour ne bloquer personne. Le quiz éclair, les panneaux de missions et l'usine séparée ont disparu. La feuille de route compte en 12 étapes, plus en mois.
+- **Un seul chemin.** Le QG montre « Ton parcours » : le bouton « Continuer », puis, dans l'ordre, chaque compétence (cours, exercices, défi, explication, réutilisation), sa station de labo, le Boss et le projet. Dans chaque monde, le prérequis d'une compétence est la précédente (`pre`) ; les dépendances de fond (`deps`) sont gardées et vérifiées par le générateur. Une compétence déjà commencée reste ouverte, pour ne bloquer personne. Le quiz éclair, les panneaux de missions et l'usine séparée ont disparu. Le chemin se compte en mondes, plus en mois : la feuille de route en 12 étapes (0.3.0) a été fondue dans la carte, pour garder un seul repère, « Monde N ».
 - **Des projets guidés pas à pas** (`content-src/projets.py`) : la mission, pourquoi ce projet, 5 à 7 étapes, un exemple pour démarrer, les livrables à cocher et une relecture par l'architecte senior. Chaque projet ne réutilise que ce qui a été enseigné ; celui du Monde 1, « Le plan réseau de l'usine », a été entièrement réécrit.
 - **Le professeur IA en local** (`app/js/core/ia.js`, `tools/serve.py`) : Ollama avec Gemma 4, relayé par le serveur de l'académie sur la même origine. Ollama est démarré à la demande et arrêté après 15 minutes sans question, s'il a été démarré par le serveur. Sur claude.ai, la capacité `sample` reste utilisée ; sans l'un ni l'autre, auto-évaluation.
 - **Le professeur IA et le Code Lab dans un panneau latéral** (`app/js/ui/drawer.js`), ouvert par des boutons flottants là où il sert : sessions, cours, manuel, labos, projets. Il connaît le contexte (la partie du cours lue, l'exercice, le projet). La barre de navigation se réduit à Parcours, Carte et Profil.
@@ -403,6 +403,8 @@ Three.js vient de `cdn.jsdelivr.net/npm`, autorisé par les artefacts. Le charge
 - **Publication sur GitHub Pages** : https://maxime-sudo13.github.io/AI-Architect-Academy-/ , republiée à chaque `git push` sur `main` (`.github/workflows/pages.yml`). Sans serveur local, le professeur IA n'y est pas disponible ; la progression est propre à chaque adresse.
 - **Tests** : 33 tests unitaires (dont le programme réel : chemin linéaire, projets pas à pas), contrôle des 84 leçons, et tests de bout en bout mis à jour (lecteur de cours, Valider, panneau latéral, projets, relecture du projet).
 - **Labos : toutes les stations visibles.** Les onglets des stations passent à la ligne au lieu de défiler hors de vue (sur téléphone, seules 2 ou 3 des 5 stations de la salle des machines apparaissaient). Un test de bout en bout le vérifie.
-- **Publication** : l'artefact Claude est à jour (version `1796719471-78cb`, 28 fichiers vérifiés par empreinte), comme GitHub Pages.
+- **Profil réorganisé.** L'essentiel reste visible (niveau, XP, série, compétences maîtrisées, monde en cours, sauvegarde) ; réglages, professeur IA, affichage, sauvegarde, badges, statistiques et semaine type sont dans des cartes dépliables, qui gardent leur état pendant la visite.
+- **Le point de sauvegarde.** À côté du niveau : cyan quand la progression est enregistrée sur cet appareil, vert dans le compte Claude, gris si le navigateur bloque le stockage. Il pulse à chaque enregistrement ; un clic dit où et à quelle heure.
+- **Publication** : l'artefact Claude est à jour (0.3.1 : version `1796721372-1821`, 28 fichiers vérifiés par empreinte), comme GitHub Pages.
 
 **Sans changement** : le schéma `S` (version 2), la clé `aaa-progress-v1`, les chemins en base et les clés des leçons (`l` et `duree` s'y ajoutent).

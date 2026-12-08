@@ -4,7 +4,7 @@
     "title": "AI Architect Academy",
     "slug": "045da7c1-bb85-410c-97a2-a27be365f110",
     "url": "https://claude.ai/artifact/1YGaMGr3fTzFWzsSHrEcDM",
-    "published_version": "1796719471-78cb",
+    "published_version": "1796721372-1821",
     "runtime_contract": "0.2.103",
     "files": [
       "app.js",
@@ -47,7 +47,7 @@
       "progress": "data/users/<uid>/progress",
       "generated_lesson": "data/users/<uid>/lesson-<skillId>"
     },
-    "_note": "Version 0.3.0 publiée le 8 décembre 2026 (28 fichiers, vérifiés par empreinte) : cours complets, chemin unique, projets pas à pas, professeur IA (capacité sample sur claude.ai), toutes les stations des labos visibles. Three.js 0.187.0 vient de cdn.jsdelivr.net/npm (import map de index.html), Pyodide de cdn.jsdelivr.net/pyodide."
+    "_note": "Version 0.3.1 publiée le 8 décembre 2026 (28 fichiers, vérifiés par empreinte) : cours complets, chemin unique, projets pas à pas, « Monde N » seul repère, profil en cartes dépliables, point de sauvegarde explicite, toutes les stations des labos visibles. Three.js 0.187.0 vient de cdn.jsdelivr.net/npm (import map de index.html), Pyodide de cdn.jsdelivr.net/pyodide."
   },
   "guide_page": {
     "title": "Devenir architecte IA",

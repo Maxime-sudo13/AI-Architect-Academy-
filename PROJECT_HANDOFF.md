@@ -402,5 +402,7 @@ Three.js vient de `cdn.jsdelivr.net/npm`, autorisé par les artefacts. Le charge
 - **Python hors ligne** : `tools/serve.py` sert Pyodide depuis `node_modules/pyodide` ; ailleurs (GitHub Pages), le CDN.
 - **Publication sur GitHub Pages** : https://maxime-sudo13.github.io/AI-Architect-Academy-/ , republiée à chaque `git push` sur `main` (`.github/workflows/pages.yml`). Sans serveur local, le professeur IA n'y est pas disponible ; la progression est propre à chaque adresse.
 - **Tests** : 33 tests unitaires (dont le programme réel : chemin linéaire, projets pas à pas), contrôle des 84 leçons, et tests de bout en bout mis à jour (lecteur de cours, Valider, panneau latéral, projets, relecture du projet).
+- **Labos : toutes les stations visibles.** Les onglets des stations passent à la ligne au lieu de défiler hors de vue (sur téléphone, seules 2 ou 3 des 5 stations de la salle des machines apparaissaient). Un test de bout en bout le vérifie.
+- **Publication** : l'artefact Claude est à jour (version `1796719471-78cb`, 28 fichiers vérifiés par empreinte), comme GitHub Pages.
 
 **Sans changement** : le schéma `S` (version 2), la clé `aaa-progress-v1`, les chemins en base et les clés des leçons (`l` et `duree` s'y ajoutent).

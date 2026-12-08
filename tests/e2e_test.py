@@ -126,6 +126,8 @@ with sync_playwright() as p:
     # Station « registre binaire » : 4 cibles, sans indice ni erreur
     pg.goto(base + '#labo-1-m-binaire'); pg.wait_for_selector('.lab-station [data-b]', timeout=60000)
     assert pg.evaluate("!!document.querySelector('.lab.is3d')"), 'le labo devrait être en 3D'
+    tabs_ok = pg.evaluate("(() => { const t = document.querySelector('.lab-tabs'), r = t.getBoundingClientRect(); return [...t.querySelectorAll('button')].every((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1; }); })()")
+    assert tabs_ok and pg.locator('.lab-tabs button').count() == 5, 'les 5 stations du labo doivent être visibles sur téléphone, sans défilement caché'
     W = [128, 64, 32, 16, 8, 4, 2, 1]
     for n in [13, 90, 67, 255]:
         for i, w in enumerate(W):

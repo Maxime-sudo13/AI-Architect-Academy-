@@ -2,6 +2,10 @@
 
 *Learn. Build. Think. Architect.*
 
+[![Vidéo de présentation d'AI Architect Academy (50 s) : clique pour la regarder](docs/video/apercu.jpg)](docs/video/AI-Architect-Academy-presentation.mp4)
+
+▶ **[Regarder la vidéo de présentation](docs/video/AI-Architect-Academy-presentation.mp4)** (50 s, 1080p, musique originale)
+
 **Interface en ligne : https://maxime-sudo13.github.io/AI-Architect-Academy-/**
 (sans le professeur IA local : pour Gemma 4 avec Ollama, lance l'académie sur ton ordinateur avec `npm start`).
 

@@ -63,27 +63,35 @@ with sync_playwright() as p:
     # Daily session
     pg.goto(f'http://127.0.0.1:{port}/index.html#entrainement'); pg.wait_for_timeout(500); shot('03-memory')
     pg.click('#go'); pg.wait_for_timeout(400); shot('04-learn')
+    parts = pg.locator('.cprog i').count()
+    assert parts >= 5, f'le cours de cs-ordi doit avoir plusieurs parties ({parts})'
+    assert pg.locator('.course .call').count() + pg.locator('.course p').count() > 0, 'texte du cours attendu'
+    for _ in range(parts):
+        if pg.locator('[data-next]').count() == 0: break
+        pg.click('[data-next]'); pg.wait_for_timeout(120)
     pg.click('[data-t="t"]'); pg.click('#ok'); pg.wait_for_timeout(400)
     # Practice: answer every exercise of cs-ordi
-    for i in range(8):
+    for i in range(16):
         if pg.locator('#ex').count() == 0: break
         ex = pg.locator('#ex')
-        if ex.locator('.opt').count(): ex.locator('.opt').first.click()
+        if ex.locator('[role=radiogroup] .opt').count():
+            ex.locator('.opt').first.click()
+            assert ex.locator('.res .fb').count() == 0, 'choisir ne doit pas encore corriger : on valide d’abord'
+            ex.locator('[data-val]').click()
         elif ex.locator('.pairs').count():
-            for _ in range(6):
-                lefts = ex.locator('[data-l]:not(.done)')
-                if lefts.count() == 0: break
-                l = lefts.first; key = l.get_attribute('data-l'); l.click(); ex.locator(f'[data-r="{key}"]').click()
+            for l in ex.locator('[data-l]').all():
+                key = l.get_attribute('data-l'); l.click(); ex.locator(f'[data-r="{key}"]').click()
+            ex.locator('[data-val]').click()
         elif ex.locator('.ord').count(): ex.locator('[data-ok]').click()
         elif ex.locator('input[type=text]').count(): ex.locator('input[type=text]').fill('x'); ex.locator('button').first.click()
         if i == 2: shot('05-practice')
-        pg.wait_for_timeout(150); pg.click('#nx'); pg.wait_for_timeout(250)
+        pg.wait_for_selector('#nx', timeout=5000); pg.click('#nx'); pg.wait_for_timeout(250)
     shot('06-challenge')
     pg.fill('#ans', "La RAM est saturée : le système déplace des données sur le disque (swap), beaucoup plus lent. Fermer des onglets ou ajouter de la RAM."); pg.click('#send'); pg.wait_for_timeout(600)
-    if pg.locator('#sc').count(): pg.locator('[data-p]').first.check(); pg.click('#sc')
+    if pg.locator('#sc').count(): pg.locator('input[data-p]').first.check(); pg.click('#sc')
     pg.wait_for_timeout(300); shot('07-challenge-result'); pg.click('#nx'); pg.wait_for_timeout(300)
     pg.fill('#ans', "La mémoire vive est rapide mais se vide quand on éteint. Le stockage garde les fichiers mais il est lent. Le processeur travaille avec la RAM."); pg.click('#send'); pg.wait_for_timeout(600)
-    if pg.locator('#sc').count(): [c.check() for c in pg.locator('[data-p]').all()]; pg.click('#sc')
+    if pg.locator('#sc').count(): [c.check() for c in pg.locator('input[data-p]').all()]; pg.click('#sc')
     pg.wait_for_timeout(300); shot('08-teach'); pg.click('#nx'); pg.wait_for_timeout(300); shot('09-report')
     pg.select_option('#mood', '4'); pg.click('#end'); pg.wait_for_timeout(600); shot('10-qg-after')
     st = pg.evaluate("JSON.parse(localStorage.getItem('aaa-progress-v1'))")
@@ -91,12 +99,18 @@ with sync_playwright() as p:
     # Other views
     for h in ['carte', 'monde-1', 'monde-2', 'projet-1', 'profil', 'prof', 'codelab']:
         pg.goto(f'http://127.0.0.1:{port}/index.html#{h}'); pg.wait_for_timeout(500); shot('11-' + h)
+        if h == 'projet-1':
+            assert pg.locator('.pj-steps > li').count() >= 5 and pg.locator('[data-d]').count() >= 3, 'projet guidé pas à pas, avec ses livrables'
+        if h == 'prof': assert pg.is_visible('#dq'), 'le Prof IA s’ouvre dans le panneau latéral'
+        if h == 'codelab': assert pg.is_visible('#src') and pg.is_visible('#run'), 'le Code Lab s’ouvre dans le panneau latéral'
     # Code Lab: run Python for real
     pg.click('#run'); pg.wait_for_selector('#out:not(:has-text("Chargement"))', timeout=90000); pg.wait_for_timeout(500)
     print('codelab out:', pg.inner_text('#out')[:200])
     pg.fill('#src', 'x = [1, 2\nprint(x)'); pg.click('#run'); pg.wait_for_timeout(1500); print('syntax:', pg.inner_text('#out')[:160])
     pg.fill('#src', 'while True:\n    pass'); pg.click('#run'); pg.wait_for_timeout(15000); print('loop:', pg.inner_text('#out')[:160])
     shot('12-codelab-run')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    assert not pg.is_visible('#src'), 'Échap ferme le panneau du Code Lab'
     # ---- Univers 3D : atrium (Tour Atlas) et laboratoires ----
     base = f'http://127.0.0.1:{port}/index.html'
     pg.goto(base + '#qg'); pg.wait_for_function('window.__aaa && window.__aaa.W3.api', timeout=60000); pg.wait_for_timeout(800)
@@ -166,6 +180,8 @@ with sync_playwright() as p:
         pg.goto(f'http://127.0.0.1:{port}/index.html#prof-architecte'); pg.wait_for_timeout(600)
         pg.click('[data-s]'); pg.wait_for_timeout(800); shot('14-prof-chat')
         print('cloud writes', pg.evaluate('window.__writes'), 'gen cached', pg.evaluate("!!localStorage.getItem('aaa-l-py-listes')"))
+        pg.goto(f'http://127.0.0.1:{port}/index.html#projet-1'); pg.wait_for_selector('#review', timeout=5000); pg.click('#review'); pg.wait_for_timeout(300)
+        assert pg.is_visible('#dq') and 'Relis mon travail' in pg.input_value('#dq'), 'la relecture du projet ouvre le Prof IA, prérempli'
     # Desktop QG
     pg.set_viewport_size({'width': 1440, 'height': 900}); pg.goto(f'http://127.0.0.1:{port}/index.html#qg'); pg.wait_for_timeout(1500); shot('15-desktop-qg')
     pg.goto(base + '#labo-1-m-reseau'); pg.wait_for_selector('.lab-station [data-c]', timeout=30000); pg.wait_for_timeout(1500); shot('20-desktop-lab')
@@ -174,7 +190,7 @@ with sync_playwright() as p:
     assert pg.evaluate('window.__aaa.W3.api.lab.scene.children.length') > 0 and 'ecart' in pg.evaluate("document.querySelector('.lab-station .pyl-mem').textContent"), 'pile d’appels attendue'
     # ---- Repli 2D : même application, sans Three.js ----
     pg.evaluate("localStorage.setItem('aaa-gfx', JSON.stringify({ mode: '2d' }))")
-    pg.goto(base + '#qg'); requests.clear(); pg.reload(); pg.wait_for_selector('.qg .wcard', timeout=20000)
+    pg.goto(base + '#qg'); requests.clear(); pg.reload(); pg.wait_for_selector('.home.h2d #pcard h2', timeout=20000)
     assert pg.evaluate("!document.body.classList.contains('w3d') && !window.__aaa.W3.api && !document.querySelector('.atr')"), '2D attendue'
     pg.goto(base + '#labo-1-m-portes'); pg.wait_for_selector('.lab-station [data-s="0"]', timeout=20000)
     assert pg.evaluate("!document.querySelector('.lab.is3d')"), 'labo en 2D attendu'

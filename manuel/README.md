@@ -10,3 +10,4 @@ Le support de cours complet, étape par étape. Il est généré depuis `content
 - [Monde 6 · Deep Learning & LLM](monde-6.md) : 10 chapitres
 - [Monde 7 · AI Engineering](monde-7.md) : 9 chapitres
 - [Monde 8 · AI Architecture & MLOps](monde-8.md) : 10 chapitres
+- [Monde 9 · Architect’s Lab](monde-9.md) : 9 chapitres

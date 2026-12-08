@@ -1,72 +1,46 @@
 """Generates data/curriculum.json: worlds, skills (with prerequisites), roadmap, week, projects, badges, words."""
 import json, os
+from projets import PROJETS
 
 G = 'https://claude.ai/artifact/QV1szAcKpbDeHs1enJnEns'  # the illustrated guide published earlier
 
 WORLDS = [
   dict(n=1, name='Computer Science', tag='Fondations', color='#22d3ee', etapes='Étape 1',
        desc="Comprendre l'ordinateur, les données, le terminal, les réseaux et la logique.",
-       guide=[[1, "Le métier d'architecte IA"], [2, 'Le plan en 12 mois']],
-       factory=['Salle des machines', "Cartographier les ordinateurs, le réseau et les capteurs de l'usine Atlas."],
-       project=['Le plan réseau de l’usine', "Dessine le réseau de l'usine Atlas : postes, serveur, caméras, robot, Internet. Pour chaque lien, indique le protocole et l'adresse IP.",
-                ['Un schéma avec au moins 6 machines', 'Les adresses IP et les rôles client ou serveur', 'Un script de 5 commandes de terminal qui crée l’arborescence du projet'],
-                "Variante : décrire le parcours d'une page web, du clic jusqu'à l'affichage."]),
+       guide=[[1, "Le métier d'architecte IA"]],
+       factory=['Salle des machines', "Cartographier les ordinateurs, le réseau et les capteurs de l'usine Atlas."]),
   dict(n=2, name='Python Developer', tag='Programmation', color='#3b82f6', etapes='Étapes 2 et 3',
        desc='Écrire des programmes Python propres : données, fonctions, fichiers, erreurs, objets.',
        guide=[[24, 'Ressources sélectionnées']],
-       factory=['Le lecteur de capteurs', 'Un programme Python qui lit les journaux des capteurs et repère les valeurs anormales.'],
-       project=['Le lecteur de capteurs', "Écris un programme qui lit un fichier CSV de mesures (température, vibration), calcule les moyennes par machine et signale les dépassements de seuil.",
-                ['Un fichier capteurs.csv de test', 'Des fonctions documentées et testées', 'Un rapport texte des anomalies'],
-                'Variante TrustDevis : un script qui calcule un devis HT, TVA et TTC à partir d’un fichier JSON.']),
+       factory=['Le lecteur de capteurs', 'Un programme Python qui lit les journaux des capteurs et repère les valeurs anormales.']),
   dict(n=3, name='Software Engineering', tag='Ingénierie logicielle', color='#a855f7', etapes='Étape 4',
        desc='Git, API, HTTP, JSON, SQL, tests, Docker : construire du logiciel fiable.',
        guide=[[20, 'MLOps : de l’expérimentation à la production']],
-       factory=['Le registre de production', 'Une API et une base de données qui enregistrent chaque pièce produite.'],
-       project=['Le registre de production', 'Crée une API FastAPI avec une base SQLite : POST /pieces enregistre une pièce, GET /pieces/{id} la renvoie, avec des tests pytest.',
-                ['Un dépôt Git avec au moins 5 commits clairs', 'Une API documentée', 'Des tests qui passent', 'Un Dockerfile'],
-                'Variante automatisation : une API qui reçoit un devis et renvoie son PDF.']),
+       factory=['Le registre de production', 'Une API et une base de données qui enregistrent chaque pièce produite.']),
   dict(n=4, name='Mathematics & Data', tag='Fondations scientifiques', color='#22c55e', etapes='Étape 5',
        desc='Vecteurs, dérivées, probabilités, statistiques, NumPy, Pandas et préparation des données.',
        guide=[[3, 'Les maths utiles, sans douleur']],
-       factory=['Le tableau de bord qualité', 'Analyser les défauts de production et trouver leurs causes.'],
-       project=['Le tableau de bord qualité', 'Avec Pandas, analyse un jeu de données de production : taux de défauts par machine, par équipe et par heure, avec 3 graphiques et 3 conclusions.',
-                ['Un notebook commenté', '3 graphiques lisibles', '3 conclusions chiffrées'],
-                'Variante : analyser 6 mois de devis et prévoir le chiffre d’affaires.']),
+       factory=['Le tableau de bord qualité', 'Analyser les défauts de production et trouver leurs causes.']),
   dict(n=5, name='Machine Learning', tag='Intelligence artificielle', color='#f59e0b', etapes='Étape 6',
        desc='Apprentissage supervisé et non supervisé, validation, métriques, surapprentissage.',
        guide=[[4, 'Le machine learning en 10 idées'], [14, 'Graphes, tabulaire, séries temporelles']],
-       factory=['Le prédicteur de pannes', 'Un modèle qui prédit les pannes machine à partir des capteurs.'],
-       project=['Le prédicteur de pannes', 'Entraîne un modèle de classification qui prédit une panne dans les 24 h. Compare une baseline, une régression logistique et un gradient boosting.',
-                ['Un découpage train, validation, test sans fuite', 'Un tableau de métriques (précision, rappel, F1)', 'Une recommandation argumentée'],
-                'Variante : prédire si un devis sera accepté.']),
+       factory=['Le prédicteur de pannes', 'Un modèle qui prédit les pannes machine à partir des capteurs.']),
   dict(n=6, name='Deep Learning & LLM', tag='IA avancée', color='#ec4899', etapes='Étapes 7 et 8',
        desc='Réseaux de neurones, PyTorch, CNN, Transformers, tokens, embeddings, LLM et inférence.',
        guide=[[5, 'Le neurone et les réseaux'], [8, 'Les réseaux convolutifs'], [10, 'L’attention et le Transformer'], [11, 'Anatomie d’un LLM']],
-       factory=['L’œil de l’usine', 'Une vision par ordinateur qui détecte les pièces défectueuses sur la ligne.'],
-       project=['L’œil de l’usine', 'Affine un CNN pré-entraîné pour classer des images de pièces (conforme, rayure, fissure), puis mesure son rappel sur les défauts.',
-                ['Un entraînement PyTorch reproductible', 'Une matrice de confusion', 'Une analyse des erreurs'],
-                'Variante : un mini-GPT entraîné sur tes propres textes.']),
+       factory=['L’œil de l’usine', 'Une vision par ordinateur qui détecte les pièces défectueuses sur la ligne.']),
   dict(n=7, name='AI Engineering', tag='Construction de systèmes IA', color='#a3e635', etapes='Étape 9',
        desc='RAG, bases vectorielles, agents, function calling, MCP, évaluation et garde-fous.',
        guide=[[19, 'Prompts, RAG et agents'], [16, 'Adapter un modèle existant']],
-       factory=['L’agent superviseur', 'Un agent qui lit les alertes, consulte la documentation et propose une action.'],
-       project=['L’agent superviseur', 'Construis un RAG sur les manuels des machines, puis un agent qui reçoit une alerte, cherche la procédure et propose une intervention à valider.',
-                ['Un jeu d’évaluation de 30 questions', 'Des réponses sourcées', 'Une validation humaine avant toute action'],
-                'Variante TrustDevis : un assistant qui rédige un devis à partir d’une demande client.']),
+       factory=['L’agent superviseur', 'Un agent qui lit les alertes, consulte la documentation et propose une action.']),
   dict(n=8, name='AI Architecture & MLOps', tag='Architecture', color='#f87171', etapes='Étapes 10 et 11',
        desc='Cloud, microservices, Kubernetes, CI/CD, monitoring, scalabilité, coûts, sécurité, gouvernance.',
        guide=[[17, 'Rendre un modèle rapide et économe'], [20, 'MLOps'], [21, 'IA responsable et réglementation']],
-       factory=['La tour de contrôle', 'Déployer, surveiller et maîtriser les coûts de tous les modèles de l’usine.'],
-       project=['La tour de contrôle', 'Déploie le prédicteur de pannes derrière une API conteneurisée, avec CI/CD, un tableau de bord de monitoring et une alerte de dérive.',
-                ['Un pipeline CI qui teste et construit', 'Un suivi de latence et de dérive', 'Une estimation du coût mensuel'],
-                'Variante : déployer l’assistant de devis avec suivi des coûts par requête.']),
+       factory=['La tour de contrôle', 'Déployer, surveiller et maîtriser les coûts de tous les modèles de l’usine.']),
   dict(n=9, name='Architect’s Lab', tag='Objectif final', color='#facc15', etapes='Étape 12',
        desc='Études de cas, conception de systèmes complets, robotique industrielle et soutenance.',
        guide=[[18, 'La méthode de l’architecte'], [22, 'Cinq études de cas'], [23, '12 projets pour ton portfolio']],
-       factory=['L’usine autonome', 'Relier vision, décision, robot et supervision dans une architecture complète.'],
-       project=['L’usine autonome', 'Conçois l’architecture complète : caméras, détection, décision par règles et modèle, ordre au robot, vérification, journalisation et amélioration continue. Défends-la en 15 minutes.',
-                ['Un dossier d’architecture avec 5 ADR', 'Un schéma d’ensemble', 'Une analyse des risques et des coûts', 'Une soutenance enregistrée'],
-                None]),
+       factory=['L’usine autonome', 'Relier vision, décision, robot et supervision dans une architecture complète.']),
 ]
 
 # id, world, title, one-line description, prerequisites
@@ -183,7 +157,7 @@ ETAPES = [
 ]
 
 WEEK = ['Nouvelles notions', 'Suite du chapitre', 'Exercices et pratique', 'Approfondissement',
-        'Révision et défis', 'Projet de la semaine et Boss Battle', 'Repos ou révision facultative']
+        'Révision et défis', 'Boss ou projet de l’étape', 'Repos ou révision facultative']
 
 BADGES = [
   ('first', 'Premier pas', 'Terminer sa première session.'),
@@ -196,7 +170,7 @@ BADGES = [
   ('challenge5', 'Sans filet', 'Relever 5 défis.'),
   ('master10', 'Dix sur dix', 'Maîtriser 10 compétences.'),
   ('boss1', 'Premier boss', 'Vaincre un premier Boss Battle.'),
-  ('project1', 'Bâtisseur', 'Livrer un premier projet de la semaine.'),
+  ('project1', 'Bâtisseur', 'Livrer un premier projet d’étape.'),
   ('hours50', 'Cinquante heures', 'Cumuler 50 heures d’entraînement.'),
   ('lab3', 'Laborantin', 'Réussir 3 stations des laboratoires 3D.'),
 ] + [(f'world{n}', f'Monde {n} conquis', f'Vaincre le Boss du Monde {n}.') for n in range(1, 10)]
@@ -244,14 +218,24 @@ WORDS = [
   ('Throttling', 'Limitation de débit', 'Ralentir volontairement les requêtes pour protéger un service.'),
 ]
 
-skills = [dict(id=i, w=w, t=t, d=d, pre=p) for i, w, t, d, p in SKILLS]
+# Un seul chemin : dans chaque monde, les compétences se suivent dans l'ordre de SKILLS, et chacune a pour
+# prérequis la précédente (pre). Les dépendances de fond (deps) restent indiquées, et l'on vérifie que l'ordre
+# les respecte : une notion n'est jamais utilisée avant d'avoir été enseignée.
+skills = []
+for i, w, t, d, p in SKILLS:
+    before = [s['id'] for s in skills if s['w'] == w]
+    missing = [x for x in p if x not in before]
+    assert not missing, f'{i} : prérequis placés après lui dans le chemin : {missing}'
+    skills.append(dict(id=i, w=w, t=t, d=d, pre=before[-1:], deps=p))
 worlds = []
 for W in WORLDS:
-    pj = W['project']
+    pj = PROJETS[W['n']]
     worlds.append(dict(n=W['n'], name=W['name'], tag=W['tag'], color=W['color'], etapes=W['etapes'], desc=W['desc'],
                        guide=[dict(ch=c, t=t, url=f'{G}#ch-{c}') for c, t in W['guide']],
                        factory=dict(name=W['factory'][0], desc=W['factory'][1]),
-                       project=dict(title=pj[0], desc=pj[1], deliverables=pj[2], alt=pj[3]),
+                       project=dict(title=pj['title'], desc=pj['desc'], why=pj['why'],
+                                    steps=[dict(t=st, d=sd) for st, sd in pj['steps']], ex=pj.get('ex'),
+                                    deliverables=pj['deliverables'], alt=pj.get('alt')),
                        skills=[s['id'] for s in skills if s['w'] == W['n']]))
 out = dict(version=1, guide=G, worlds=worlds, skills=skills,
            etapes=[dict(n=n, t=t, d=d, w=w) for n, t, d, w in ETAPES],

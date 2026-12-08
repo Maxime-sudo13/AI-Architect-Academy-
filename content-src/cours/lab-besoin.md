@@ -39,8 +39,8 @@ Chacune de ces questions renvoie à un monde de ta formation : les données au m
 ## Exigences fonctionnelles et non fonctionnelles {#exigences}
 Les réponses se traduisent en **exigences**, de deux natures :
 
-- les exigences **fonctionnelles** disent **ce que fait** le système : « l'assistant répond aux questions sur les procédures de maintenance, en citant ses sources » ;
-- les exigences **non fonctionnelles** disent **comment il doit le faire** : rapidité, disponibilité, sécurité, coût, explicabilité, facilité d'utilisation.
+- les **exigences fonctionnelles** disent **ce que fait** le système : « l'assistant répond aux questions sur les procédures de maintenance, en citant ses sources » ;
+- les **exigences non fonctionnelles** disent **comment il doit le faire** : rapidité, disponibilité, sécurité, coût, explicabilité, facilité d'utilisation.
 
 Une bonne exigence est **mesurable**. « L'assistant doit être rapide » ne se vérifie pas ; « 95 % des réponses en moins de 5 secondes » se vérifie. « Il doit être fiable » devient « disponible 99,5 % du temps pendant les heures de production ». Tu reconnais les SLO du monde précédent.
 

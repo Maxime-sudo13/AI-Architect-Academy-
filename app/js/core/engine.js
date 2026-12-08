@@ -52,7 +52,9 @@ export function evidence(id) { const s = X.S.skills[id] || {}; return [(s.kinds 
 export const conquered = (n) => !!(X.S.boss[n] && X.S.boss[n].passed);
 export const worldOpen = (n) => n === 1 || conquered(n - 1) || !!(X.S.worlds[n] && X.S.worlds[n].open);
 export const prereqOK = (id) => X.SK[id].pre.every(validated);
-export const available = (id) => worldOpen(X.SK[id].w) && prereqOK(id);
+// Un seul chemin : une compétence s'ouvre quand la précédente est validée. Une compétence déjà commencée reste ouverte
+// (progression enregistrée avant que le chemin ne devienne linéaire).
+export const available = (id) => worldOpen(X.SK[id].w) && (prereqOK(id) || !!X.S.skills[id]);
 export const bossReady = (n) => worldOpen(n) && X.WORLD[n].skills.every(validated);
 export function currentWorld() { for (const w of X.C.worlds) if (worldOpen(w.n) && !conquered(w.n)) return w.n; return 9; }
 export function nextSkill() {

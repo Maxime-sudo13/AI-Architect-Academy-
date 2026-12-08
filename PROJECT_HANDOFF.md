@@ -1,6 +1,6 @@
 # AI Architect Academy : dossier de transfert vers Claude Code
 
-> **Mise à jour du 7 décembre 2026, version 0.2.0 : l'académie en 3D.** Ce dossier décrit la version 0.1.0, transférée depuis Claude ; il reste la référence pour le moteur pédagogique et les contenus. Ce que la 0.2.0 change est résumé en section 10 et détaillé dans `docs/architecture-3d.md`. La version 0.1.0 est conservée dans Git (étiquette `v0.1.0`).
+> **Mise à jour du 8 décembre 2026, version 0.3.0 : des cours, un seul chemin, un professeur IA local.** Ce dossier décrit d'abord la version 0.1.0, transférée depuis Claude ; il reste la référence pour le moteur pédagogique. La 0.2.0 (l'académie en 3D) est résumée en section 10 et détaillée dans `docs/architecture-3d.md`. La 0.3.0 est décrite en section 11, qui prime sur les sections précédentes en cas de différence. Les versions sont conservées dans Git (étiquettes `v0.1.0`, `v0.2.0`).
 
 **Date** : 7 décembre 2026. **Version** : 0.1.0, identique à l'artefact publié (version `1796643423-c9f7`).
 
@@ -20,17 +20,19 @@ Les deux fonctionnent et ont été vérifiés avant le transfert (section 8). Le
 | Fichier | Rôle | Source de vérité |
 | --- | --- | --- |
 | `app/index.html` | Coquille HTML, tout le CSS, les symboles SVG (robot Archi, 9 icônes de monde, icônes d'interface), la barre de navigation | Éditer directement |
-| `app/app.js` | Toute la logique : moteur pédagogique, stockage, professeur IA, exécution Python, routeur et vues (890 lignes, JavaScript sans framework) | Éditer directement |
-| `app/data/curriculum.json` | Programme : 9 mondes, 84 compétences et leurs prérequis, roadmap sur 12 mois, semaine type, projets, 21 badges, 40 mots techniques | **Généré** par `content-src/gen_curriculum.py` |
-| `app/data/lessons.json` | 13 leçons rédigées : 60 exercices, 13 défis, 13 consignes « Teach the AI », 39 cartes de révision | **Généré** par `content-src/gen_lessons.py` |
+| `app/app.js` | Interface, professeur IA, exécution Python, routeur et vues (environ 1 000 lignes, JavaScript sans framework) ; le moteur, l'IA, la voix et les écrans communs sont dans `app/js/` | Éditer directement |
+| `app/data/curriculum.json` | Programme : 9 mondes, 84 compétences dans l'ordre du chemin, feuille de route en 12 étapes, semaine type, 9 projets pas à pas, 22 badges, 40 mots techniques | **Généré** par `content-src/gen_curriculum.py` (et `content-src/projets.py`) |
+| `app/data/lessons.json` | 84 leçons : un cours par compétence (787 parties), 627 exercices dont 203 de code, 84 défis, 84 explications, des cartes de révision | **Généré** par `content-src/gen_lessons.py`, depuis `content-src/cours/` et `content-src/lecons/` |
 
 ### Contenus, outils et tests
 
 | Fichier | Rôle |
 | --- | --- |
 | `content-src/gen_curriculum.py` | Source éditable du programme ; écrit `app/data/curriculum.json` |
-| `content-src/gen_lessons.py` | Source éditable des leçons ; écrit `app/data/lessons.json` |
-| `tools/check_lessons.py` | Vérifie chaque exercice de code : la solution passe les tests, le code de départ échoue |
+| `content-src/gen_lessons.py` | Assemble les cours (`content-src/cours/<id>.md`) et les exercices (`content-src/lecons/mondeN.py`) ; écrit `app/data/lessons.json` et le manuel `manuel/monde-N.md` |
+| `content-src/projets.py` | Les 9 projets, pas à pas |
+| `tools/check_lessons.py` | Vérifie chaque exercice de code (la solution passe les tests, le code de départ échoue), les exemples Python des cours et la présence des termes clés dans les cours |
+| `tools/serve.py` | Serveur local : application sans cache, Pyodide hors ligne, relais vers Ollama démarré à la demande |
 | `tests/e2e_test.py` | Test de bout en bout avec Playwright : `offline` (sans IA) et `ai` (IA et base simulées) |
 | `deploy/artifact.json` | Identifiants des artefacts Claude, fichiers publiés, capacités déclarées, chemins en base |
 | `package.json` | Scripts (`npm start`, `npm run content:build`, `npm run test:e2e`, `npm run guide:build`…) et dépendances de développement |
@@ -57,7 +59,7 @@ Les deux fonctionnent et ont été vérifiés avant le transfert (section 8). Le
 | `docs/reference-visuel.jpg` | Le visuel d'inspiration (tableau de bord néon) |
 | `docs/screenshots/*.png` | 8 captures de l'interface actuelle, sur téléphone et sur ordinateur |
 
-`FILES.txt` liste chaque fichier du dossier avec sa taille et son empreinte SHA-256.
+`FILES.txt` liste chaque fichier du dossier avec sa taille et son empreinte SHA-256 (régénéré par `python3 tools/inventaire.py`).
 
 ---
 
@@ -100,16 +102,18 @@ Le fichier est découpé en sections commentées, dans cet ordre :
 
 | Route | Écran |
 | --- | --- |
-| `#qg` | QG : profil, niveau, série, missions, 9 mondes, usine Atlas, quiz éclair, mot du jour |
-| `#carte` | Les 9 mondes et la roadmap sur 12 mois |
+| `#qg` | QG : niveau, série, et « Ton parcours » (bouton « Continuer », puis les étapes du monde dans l'ordre) ; en 3D, la Tour Atlas |
+| `#carte` | Les 9 mondes et la feuille de route en 12 étapes |
 | `#monde-N` | Un monde : compétences, états, 4 preuves de maîtrise, Boss, projet, liens vers le guide |
 | `#entrainement` | Entraînement du jour (60 ou 25 minutes) |
 | `#mission-<idCompétence>` | Mission ciblée sur une compétence |
 | `#revision` | Review Mission : uniquement les révisions dues |
 | `#boss-N` | Boss Battle du monde N |
-| `#projet-N` | Projet du samedi du monde N |
-| `#codelab` | Éditeur Python libre et Debug Missions |
-| `#prof`, `#prof-<personnalité>` | Professeur IA : `professeur`, `developpeur`, `examinateur`, `architecte` |
+| `#projet-N` | Projet du monde N, pas à pas |
+| `#manuel`, `#manuel-<idCompétence>` | Le manuel : tous les cours, à lire ou à écouter |
+| `#labo-N`, `#labo-N-<station>` | Laboratoire 3D d'un monde, ou une de ses stations |
+| `#codelab` | Ouvre le Code Lab dans le panneau latéral |
+| `#prof`, `#prof-<personnalité>` | Ouvre le professeur IA dans le panneau latéral : `professeur`, `developpeur`, `examinateur`, `architecte` |
 | `#profil` | Statistiques, badges, semaine type, réglages, sauvegarde |
 
 ### 2.4 Données de progression
@@ -150,6 +154,10 @@ Tout l'état de l'apprenant tient dans un objet JSON `S`, de version `v: 1` :
 | `c` | Défi : `q`, `type` (`texte` ou `code`), `pts` (critères), `m` (réponse modèle) ; pour un défi de code, aussi `start`, `tests`, `sol` |
 | `e` | Teach the AI : `q` (consigne) et `pts` (points clés attendus) |
 | `r` | Cartes de révision, sous la forme `[question, réponse]` |
+| `l` | Depuis la 0.3.0 : le cours, une liste de parties `{id, h, md}` (Markdown simple) |
+| `duree` | Durée de lecture estimée du cours, en minutes |
+
+Depuis la 0.3.0, chaque exercice porte aussi `src` : l'id de la partie du cours qui donne la réponse.
 
 **Les types d'exercices** :
 
@@ -162,7 +170,7 @@ Tout l'état de l'apprenant tient dans un objet JSON `S`, de version `v: 1` :
 | `ordre` | `o` (étapes dans le bon ordre, mélangées à l'affichage) |
 | `code` et `debug` | `start`, `tests` (des `assert`), `sol`, `h` (indices) |
 
-Le **programme** (`curriculum.json`) contient : `worlds` (couleur, mois, description, chapitres du guide, module de l'usine, projet, liste des compétences), `skills` (`id`, `w`, `t`, `d`, `pre`), `months`, `week`, `badges` et `words`.
+Le **programme** (`curriculum.json`) contient : `worlds` (couleur, étapes, description, chapitres du guide, module de l'usine, projet, liste des compétences), `skills` (`id`, `w`, `t`, `d`, `pre`, `deps`), `etapes`, `week`, `badges` et `words`. Un projet : `title`, `desc`, `why`, `steps` (`t`, `d`), `ex`, `deliverables`, `alt`.
 
 ### 2.6 Moteur pédagogique
 
@@ -171,7 +179,7 @@ Le **programme** (`curriculum.json`) contient : `worlds` (couleur, mois, descrip
   - 25 minutes : les mêmes sans le défi ni l'explication, avec 3 exercices ;
   - mission ciblée : du New Knowledge au Mission Report, sur une compétence choisie ;
   - Review Mission : uniquement les révisions dues.
-- **Choix de la notion du jour** : d'abord une compétence commencée mais pas encore validée, sinon la suivante dont les prérequis sont validés.
+- **Choix de la notion du jour** : d'abord une compétence commencée mais pas encore validée, sinon la suivante dont les prérequis sont validés. Depuis la 0.3.0, le prérequis d'une compétence est la précédente de son monde : un seul chemin.
 - **Répétition espacée** : intervalles de 1, 3, 7, 14, 30 et 60 jours, puis 60 × 1,6ⁿ. L'auto-évaluation fait évoluer l'intervalle :
   - « À revoir » : retour au jour 1 ;
   - « Difficile » : même intervalle ;
@@ -193,7 +201,7 @@ Le **programme** (`curriculum.json`) contient : `worlds` (couleur, mois, descrip
   - explication : jusqu'à 30 ;
   - rapport : 10, plus 2 par jour de série (20 au plus) ;
   - compétence maîtrisée : 40 ; badge : 25 ; Boss : 150 ; projet : 200 ;
-  - quiz éclair : 5 par jour ; Debug Mission : 10.
+  - Debug Mission : 10 (le quiz éclair a disparu en 0.3.0).
 - **Niveau et rang** : le niveau n est atteint à 50 × (n − 1) × n XP. Le rang dépend du nombre de mondes conquis.
 - **Série** : le dimanche ne compte jamais comme un jour manqué, et un joker par semaine couvre automatiquement un jour manqué. Au-delà, la série repart à 1, sans perte d'XP.
 
@@ -239,7 +247,7 @@ Pyodide 0.26.4 est chargé à la première exécution (environ 10 Mo). Le harnai
 
 ### 4.1 Contenu : 71 leçons à rédiger
 
-Pour l'instant, elles sont générées par l'IA au premier accès.
+**Fait en 0.3.0** : les 84 leçons sont rédigées, chacune avec son cours (section 11). Le tableau ci-dessous décrit la situation de la 0.2.0.
 
 | Monde | Rédigées | Compétences sans leçon |
 | --- | --- | --- |
@@ -273,7 +281,7 @@ Commencée en 0.2.0 : l'atrium (la Tour Atlas) et deux laboratoires (Monde 1 et 
 ## 5. Problèmes connus et limites
 
 1. **Python sur claude.ai.** Pyodide n'a été testé qu'en local, pas sous la politique de sécurité réelle de l'application Claude. S'il ne se charge pas, l'application affiche « Python ne peut pas s'exécuter dans cette vue » et propose de comparer son code avec la solution.
-2. **Sans IA, la progression bloque après la 13e compétence** (`py-fonctions`), car les leçons suivantes sont générées par l'IA. Rédiger les 71 leçons supprime cette dépendance.
+2. ~~**Sans IA, la progression bloque après la 13e compétence**~~ : résolu en 0.3.0, toutes les leçons sont rédigées.
 3. **Les leçons générées ne sont pas dans la sauvegarde manuelle.** « Copier ma sauvegarde » ne contient que la progression `S`. Elles restent dans le navigateur et dans la base de l'artefact.
 4. **Synchronisation entre appareils.** La version la plus récente remplace l'autre en entier, sans fusion : deux appareils utilisés en même temps peuvent s'écraser mutuellement.
 5. **Auto-évaluation sans IA.** Les défis écrits et les explications reposent sur l'honnêteté de l'apprenant. Un défi généré sans critères compte automatiquement 70 sur 100 en auto-évaluation.
@@ -307,8 +315,8 @@ Commencée en 0.2.0 : l'atrium (la Tour Atlas) et deux laboratoires (Monde 1 et 
 Il faut Python 3.10 ou plus. Node 18 ou plus n'est nécessaire que pour les tests et le guide.
 
 ```bash
-# Application, sans IA (mode local)
-python3 -m http.server 8000 --directory app      # ou : npm start
+# Application (et professeur IA local si Ollama est installé, avec le modèle gemma4)
+npm start                                        # ou : python3 tools/serve.py 8000
 # puis ouvrir http://localhost:8000  (pas en file:// : le navigateur bloque la lecture des JSON)
 
 # Outillage (une fois)
@@ -374,3 +382,25 @@ Le fichier `CLAUDE.md` résume les commandes et les règles à respecter pour qu
 **Publication.** La 0.2.0 a été publiée le 7 décembre 2026 sur le même artefact Claude : version `1796650686-240c`, en privé comme avant. Les capacités sont inchangées. Les 18 fichiers modifiés ou nouveaux ont été vérifiés par empreinte après publication, et `data/lessons.json` est resté le même.
 
 Three.js vient de `cdn.jsdelivr.net/npm`, autorisé par les artefacts. Le chargement sous la politique de sécurité réelle de claude.ai reste à confirmer en ouvrant l'artefact. S'il échoue, l'application passe d'elle-même en 2D.
+
+---
+
+## 11. Version 0.3.0 : des cours, un seul chemin, un professeur IA local
+
+**Pourquoi.** Les retours après la 0.2.0 : des questions sans cours pour les préparer, des liens vers le guide du métier qui ne correspondaient pas au chapitre, plusieurs chemins concurrents (mondes, quiz éclair, usine…), un projet incompris (« Le plan réseau de l'usine »), pas de bouton pour valider une réponse, un professeur IA à brancher sur Gemma 4 en local, et l'envie d'écouter les cours.
+
+**Ce qui change :**
+
+- **Un vrai cours pour chaque compétence (84 cours, environ 116 000 mots).** Un fichier par compétence dans `content-src/cours/`, découpé en parties (`## Titre {#id}`) : explications pour débutant, exemples de l'usine Atlas, encadrés (à retenir, astuce, attention, le mot d'Archi…), code à essayer, une pointe d'humour. Dans une session, le cours se lit partie par partie, puis « l'essentiel en trois niveaux », **avant** les exercices. Le manuel (`#manuel`) réunit tous les cours ; `manuel/monde-N.md` les exporte en Markdown.
+- **Des exercices qui portent sur le cours.** 627 exercices, dont 203 de code contrôlés, dans `content-src/lecons/monde1.py` à `monde9.py`. Chaque exercice pointe (`src`) la partie du cours qui donne la réponse : en cas d'erreur, « Revoir le cours » l'ouvre dans une fenêtre. Le contrôle vérifie aussi que chaque terme clé figure dans le cours et que les exemples Python des cours tournent.
+- **Valider sa réponse.** QCM, vrai ou faux et associations : on choisit, on peut changer d'avis, puis on valide. Une erreur de touche ne coûte plus rien.
+- **Un seul chemin.** Le QG montre « Ton parcours » : le bouton « Continuer », puis, dans l'ordre, chaque compétence (cours, exercices, défi, explication, réutilisation), sa station de labo, le Boss et le projet. Dans chaque monde, le prérequis d'une compétence est la précédente (`pre`) ; les dépendances de fond (`deps`) sont gardées et vérifiées par le générateur. Une compétence déjà commencée reste ouverte, pour ne bloquer personne. Le quiz éclair, les panneaux de missions et l'usine séparée ont disparu. La feuille de route compte en 12 étapes, plus en mois.
+- **Des projets guidés pas à pas** (`content-src/projets.py`) : la mission, pourquoi ce projet, 5 à 7 étapes, un exemple pour démarrer, les livrables à cocher et une relecture par l'architecte senior. Chaque projet ne réutilise que ce qui a été enseigné ; celui du Monde 1, « Le plan réseau de l'usine », a été entièrement réécrit.
+- **Le professeur IA en local** (`app/js/core/ia.js`, `tools/serve.py`) : Ollama avec Gemma 4, relayé par le serveur de l'académie sur la même origine. Ollama est démarré à la demande et arrêté après 15 minutes sans question, s'il a été démarré par le serveur. Sur claude.ai, la capacité `sample` reste utilisée ; sans l'un ni l'autre, auto-évaluation.
+- **Le professeur IA et le Code Lab dans un panneau latéral** (`app/js/ui/drawer.js`), ouvert par des boutons flottants là où il sert : sessions, cours, manuel, labos, projets. Il connaît le contexte (la partie du cours lue, l'exercice, le projet). La barre de navigation se réduit à Parcours, Carte et Profil.
+- **Écouter le cours** (`app/js/core/voix.js`) : synthèse vocale du navigateur, en français, vitesse réglable ; la lecture tourne les pages du cours.
+- **Python hors ligne** : `tools/serve.py` sert Pyodide depuis `node_modules/pyodide` ; ailleurs (GitHub Pages), le CDN.
+- **Publication sur GitHub Pages** : https://maxime-sudo13.github.io/AI-Architect-Academy-/ , republiée à chaque `git push` sur `main` (`.github/workflows/pages.yml`). Sans serveur local, le professeur IA n'y est pas disponible ; la progression est propre à chaque adresse.
+- **Tests** : 33 tests unitaires (dont le programme réel : chemin linéaire, projets pas à pas), contrôle des 84 leçons, et tests de bout en bout mis à jour (lecteur de cours, Valider, panneau latéral, projets, relecture du projet).
+
+**Sans changement** : le schéma `S` (version 2), la clé `aaa-progress-v1`, les chemins en base et les clés des leçons (`l` et `duree` s'y ajoutent).

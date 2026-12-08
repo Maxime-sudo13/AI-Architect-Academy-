@@ -10,7 +10,7 @@ Ce document explique les choix de la version 3D, son organisation et la façon d
   - La rampe s'illumine jusqu'au point où tu en es. La couronne Atlas, au sommet, allume un anneau par Boss vaincu : c'est le fil rouge de l'usine, rendu visible.
   - Un portail verrouillé affiche sa condition d'ouverture (« Bats le Boss du Monde 2 »).
   - Archi accompagne l'apprenant devant le portail sélectionné.
-  - Les panneaux du QG (aujourd'hui, missions, quiz éclair, mot du jour, usine, professeur IA) flottent autour de la tour.
+  - Le panneau « Ton parcours » flotte à côté de la tour : le bouton « Continuer », puis les étapes du monde sélectionné dans l'ordre (chaque notion, son éventuelle station de labo, le Boss et le projet). Depuis la 0.3.0, c'est le seul chemin : plus de panneaux concurrents (quiz éclair, missions, usine).
 - **Trois laboratoires où la 3D sert à apprendre.** Chaque station entraîne une compétence dans un autre contexte. La réussir sans indice, avec au plus une erreur, allume la 4e preuve de maîtrise (« Réutilisée plus tard ou ailleurs »).
   - **La salle des machines (Monde 1)**, 5 stations :
     - le chemin d'un programme (SSD → RAM → CPU → écran, puis dimensionner la RAM et voir le swap) : `cs-ordi` ;
@@ -32,7 +32,7 @@ Ce document explique les choix de la version 3D, son organisation et la façon d
 
     La table holographique montre la surface de décision, les pièces à la hauteur de leur vraie étiquette, la frontière à 50 % et le schéma du réseau, dont les liaisons suivent le signe et la force des poids.
   - **Mode aperçu.** Un labo d'un monde verrouillé s'ouvre en aperçu : tout se manipule, rien n'est enregistré, et un bandeau rappelle la condition d'ouverture. On a ainsi un objectif à long terme, sans tricher avec la progression.
-- **Le reste de l'application est intact.** Sessions, leçons, exercices, révisions, Boss, projets, Code Lab, professeur IA et profil s'affichent par-dessus la tour, devenue une toile de fond floutée et figée (elle ne consomme plus rien).
+- **Le reste de l'application est intact.** Sessions, leçons, exercices, révisions, Boss, projets, manuel et profil s'affichent par-dessus la tour, devenue une toile de fond floutée et figée (elle ne consomme plus rien). Depuis la 0.3.0, le professeur IA et le Code Lab s'ouvrent dans un panneau latéral, là où on en a besoin (sessions, cours, labos, projets).
 
 ## 2. Décisions d'architecture
 

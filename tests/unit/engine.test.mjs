@@ -131,6 +131,15 @@ test('déblocages : prérequis, Boss, monde suivant, monde ouvert d’avance', (
   assert.ok(E.worldOpen(2));
 });
 
+test('un seul chemin : une notion déjà commencée reste ouverte, même si la précédente n’est pas validée', () => {
+  reset();
+  assert.ok(!E.available('b'));
+  E.learn('b');                       // progression enregistrée avant le chemin linéaire
+  assert.ok(E.available('b'));
+  assert.equal(E.nextSkill(), 'b');   // on reprend d'abord ce qui est commencé
+  assert.ok(!E.available('c'));       // le monde 2 reste fermé tant que le Boss du monde 1 n'est pas vaincu
+});
+
 test('niveaux : le niveau n est atteint à 50 × (n − 1) × n XP', () => {
   assert.equal(E.levelOf(0), 1);
   assert.equal(E.levelOf(99), 1);
@@ -194,4 +203,16 @@ test('les messages passent par le bus', () => {
   toasts.length = 0;
   E.dayDone(10);
   assert.ok(toasts.some((t) => t.includes('Premier pas')));
+});
+
+test('programme réel : un seul chemin, et un projet pas à pas par monde', async () => {
+  const { readFileSync } = await import('node:fs');
+  const real = JSON.parse(readFileSync(new URL('../../app/data/curriculum.json', import.meta.url), 'utf8'));
+  const byId = Object.fromEntries(real.skills.map((s) => [s.id, s]));
+  assert.equal(real.worlds.length, 9);
+  for (const w of real.worlds) {
+    w.skills.forEach((id, i) => assert.deepEqual(byId[id].pre, i ? [w.skills[i - 1]] : [], `${id} suit la notion précédente`));
+    assert.ok(w.project.steps.length >= 5, `le projet du monde ${w.n} est guidé pas à pas`);
+    assert.ok(w.project.deliverables.length >= 3, `le projet du monde ${w.n} a ses livrables`);
+  }
 });

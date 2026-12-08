@@ -39,7 +39,7 @@ export function md(src, { tryCode = false } = {}) {
       const txt = code.join('\n');
       const btn = tryCode && lang === 'python' && !file ? `<button class="btn sm ghost try" type="button" data-code="${esc(txt)}">Essayer ce code</button>` : '';
       // Étiquette : le nom du fichier (outils.py), ou « python · numpy » pour un exemple qui demande une bibliothèque.
-      const label = file ? (file.includes('.') ? file : `${lang} · ${file}`) : lang === 'text' ? 'texte' : lang;
+      const label = file ? (file.includes('.') || file.endsWith('/') ? file : `${lang} · ${file}`) : lang === 'text' ? 'texte' : lang;
       out.push(`<div class="cblock"><div class="cblock-h"><span>${esc(label)}</span>${btn}</div><pre><code>${esc(txt)}</code></pre></div>`);
       continue;
     }

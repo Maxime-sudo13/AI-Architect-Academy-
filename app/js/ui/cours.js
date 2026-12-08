@@ -14,6 +14,7 @@ export function audioBar() {
   return `<div class="audio" role="group" aria-label="Écouter le cours">
     <button class="btn sm" type="button" data-au="play">${ic('speaker')}<span>Écouter</span></button>
     <button class="btn sm ghost" type="button" data-au="stop" hidden>Arrêter</button>
+    <span class="small au-msg" role="status" hidden></span>
     <label class="small muted">Vitesse <select data-au="rate">${RATES.map(([v, l]) => `<option value="${v}" ${Math.abs(vitesse() - v) < 0.01 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   </div>`;
 }
@@ -22,9 +23,14 @@ export function bindAudio(root, parts, { onPart } = {}) {
   const play = $('[data-au="play"]', root);
   if (!play) return () => {};
   const stopB = $('[data-au="stop"]', root), label = $('span', play);
+  const msg = $('.au-msg', root);
   const paint = (st) => {
     label.textContent = st === 'playing' ? 'Pause' : st === 'paused' ? 'Reprendre' : 'Écouter';
-    stopB.hidden = st === 'idle';
+    stopB.hidden = st === 'idle' || st === 'error';
+    if (msg) {
+      msg.hidden = st !== 'error';
+      msg.textContent = st === 'error' ? 'Ton appareil n’a rien lu. Sur iPhone : coupe le mode silencieux et monte le volume. Sur Android : installe une voix française (Paramètres, puis Synthèse vocale). Puis touche à nouveau Écouter.' : '';
+    }
   };
   onVoix((st, part) => { if (play.isConnected) paint(st); if (st === 'playing' && onPart && part !== undefined) onPart(part); });
   play.addEventListener('click', () => {
